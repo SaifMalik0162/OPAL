@@ -879,6 +879,10 @@
 
 /* Equal side columns keep the track card centered between the controls. */
 .player-shell {
+  --dock-edge-light: color-mix(in srgb, var(--text-overlay-ink) 24%, transparent);
+  --dock-edge-shadow: #100b223d;
+  --dock-well-shadow: #100b2242;
+  --dock-focus: var(--opal-accent-bright);
   bottom: clamp(14px, 3.5vh, 34px);
   width: min(980px, calc(100% - 40px));
   grid-template: "transport now-playing actions" / minmax(0, 1fr) minmax(0, 1.23fr) minmax(0, 1fr);
@@ -888,9 +892,45 @@
   border: 1px solid color-mix(in srgb, var(--text-overlay-ink) 26%, transparent);
   border-radius: 999px;
   background: var(--player-surface);
-  box-shadow: 0 18px 44px color-mix(in srgb, var(--surface-inset-ink) 34%, transparent), inset 0 1px color-mix(in srgb, var(--text-overlay-ink) 16%, transparent);
+  box-shadow:
+    0 3px 4px var(--dock-edge-shadow),
+    0 18px 44px color-mix(in srgb, var(--surface-inset-ink) 34%, transparent),
+    inset 0 1px 0 var(--dock-edge-light),
+    inset 0 -2px 0 var(--dock-edge-shadow);
   backdrop-filter: blur(28px) saturate(1.2);
   -webkit-backdrop-filter: blur(28px) saturate(1.2);
+}
+
+.player-shell::before {
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 60% 64% at 50% 0%, color-mix(in srgb, var(--dock-edge-light) 34%, transparent), transparent 100%),
+    linear-gradient(178deg, color-mix(in srgb, var(--dock-edge-light) 46%, transparent), transparent 48%, color-mix(in srgb, var(--dock-edge-shadow) 42%, transparent));
+  pointer-events: none;
+  content: "";
+}
+
+.player-shell :is(.player-controls, .player-actions) {
+  position: relative;
+}
+.player-shell :is(.player-controls, .player-actions)::before {
+  position: absolute;
+  inset: -4px 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dock-well-shadow) 55%, transparent), color-mix(in srgb, var(--dock-edge-light) 23%, transparent));
+  box-shadow: inset 0 2px 4px var(--dock-well-shadow), 0 1px 0 color-mix(in srgb, var(--dock-edge-light) 50%, transparent);
+  pointer-events: none;
+  content: "";
+}
+.player-shell :is(.player-controls, .player-actions) > button { position: relative; }
+
+.player-shell .player-controls::before {
+  mask-image: linear-gradient(to right, #000 48%, transparent 100%);
+}
+.player-shell .player-actions::before {
+  mask-image: linear-gradient(to left, #000 48%, transparent 100%);
 }
 
 .player-controls {
@@ -910,7 +950,8 @@
   height: 42px;
   color: var(--ivory);
   background: color-mix(in srgb, var(--text-overlay-ink) 19%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-overlay-ink) 19%, transparent);
+  border: 1px solid var(--dock-edge-light);
+  box-shadow: inset 0 1px 0 var(--dock-edge-light), inset 0 -2px 0 var(--dock-edge-shadow), 0 2px 5px var(--dock-well-shadow);
 }
 
 .player-controls .play-button:hover {
@@ -924,17 +965,57 @@
   padding: 0;
 }
 
+.player-shell :is(.player-controls > button, .player-actions > button, .volume-button, .player-waveform-action, .player-expand, .player-more):focus-visible {
+  outline: 2px solid var(--dock-focus);
+  outline-offset: 2px;
+}
+
+.player-shell :is(.player-controls > button, .player-actions > button, .volume-button, .player-waveform-action, .player-expand, .player-more):active {
+  box-shadow: inset 0 2px 4px var(--dock-well-shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .player-shell :is(.player-controls > button, .player-actions > button, .volume-button, .player-waveform-action, .player-expand, .player-more) {
+    transition: background-color 140ms ease, box-shadow 140ms ease, translate 110ms ease;
+  }
+
+  .player-shell :is(.player-controls > button, .player-actions > button, .volume-button, .player-waveform-action, .player-expand, .player-more):active {
+    translate: 0 1px;
+  }
+}
+
 .volume-control { min-width: 0; }
 
 .player-center {
+  --player-center-rim: color-mix(in srgb, var(--text-overlay-ink) 13%, transparent);
   grid-area: now-playing;
   position: relative;
+  z-index: 1;
   isolation: isolate;
   min-width: 0;
-  border: 1px solid color-mix(in srgb, var(--text-overlay-ink) 16%, transparent);
+  border: 1px solid var(--dock-well-shadow);
   border-radius: 19px;
   background: var(--surface-deep);
-  box-shadow: inset 0 1px color-mix(in srgb, var(--text-overlay-ink) 7%, transparent);
+}
+/* The broad highlight belongs to the housing. The darker edge sits inside the display. */
+.player-center::before,
+.player-center::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+.player-center::before {
+  box-shadow:
+    0 -2px 7px 2px color-mix(in srgb, var(--dock-edge-light) 48%, transparent),
+    0 3px 8px 1px color-mix(in srgb, var(--dock-edge-shadow) 72%, transparent);
+}
+.player-center::after {
+  z-index: 1;
+  box-shadow:
+    inset 0 2px 5px var(--dock-well-shadow),
+    inset 0 -1px 2px var(--player-center-rim);
 }
 
 .player-cover-wash {
@@ -1020,7 +1101,12 @@
   border: 0;
 }
 
-.player-track > img { width: 38px; height: 38px; border-radius: 11px; }
+.player-track > img {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-overlay-ink) 12%, transparent), 0 2px 5px var(--dock-well-shadow);
+}
 .player-track strong { font-family: inherit; font-size: 13px; font-weight: 550; }
 .player-track small { margin-top: 2px; font-size: 11px; color: color-mix(in srgb, var(--text-overlay-ink) 78%, transparent); }
 .player-waveform-action {
@@ -1068,13 +1154,20 @@
 }
 .player-progress .waveform-progress:not(.is-waveform)::before {
   position: absolute;
-  inset: calc(50% - 2px) 0 auto;
-  height: 4px;
+  inset: calc(50% - 2.5px) 0 auto;
+  height: 5px;
   border-radius: 99px;
-  background: linear-gradient(to right, var(--opal-accent-bright) var(--waveform-progress), color-mix(in srgb, var(--text-overlay-ink) 28%, transparent) var(--waveform-progress));
+  background:
+    linear-gradient(180deg, #ffffff24, transparent 45%),
+    linear-gradient(to right, var(--opal-accent-bright) var(--waveform-progress), color-mix(in srgb, var(--text-overlay-ink) 24%, transparent) var(--waveform-progress));
+  box-shadow: inset 0 1px 2px #100b2038, 0 1px 0 color-mix(in srgb, var(--text-overlay-ink) 15%, transparent);
   content: "";
 }
-.player-progress .waveform-layer { gap: 1px; }
+.player-progress .waveform-progress.is-waveform {
+  background: color-mix(in srgb, var(--surface-inset-ink) 31%, transparent);
+  box-shadow: inset 0 2px 5px #100b2047, 0 1px 0 color-mix(in srgb, var(--text-overlay-ink) 13%, transparent);
+}
+.player-progress .waveform-layer { gap: 1px; padding-block: 4px; }
 .player-progress .waveform-layer span { min-width: 0; max-width: none; }
 .player-progress .waveform-analysis {
   padding: 2px 5px;
@@ -1091,8 +1184,8 @@
   bottom: auto;
   width: 8px;
   height: 8px;
-  background: var(--opal-accent-bright);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--text-overlay-ink) 55%, transparent);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--opal-accent-bright) 52%, white), var(--opal-accent-bright) 55%, var(--opal-accent));
+  box-shadow: 0 1px 3px #100b2073, 0 0 8px color-mix(in srgb, var(--opal-accent-bright) 45%, transparent);
   transform: translate(-50%, -50%);
 }
 .opal-app .player-progress .moment-marker {
@@ -1131,4 +1224,9 @@
   .player-controls button, .player-action-button, .queue-button { width: 32px; height: 32px; }
   .player-controls .play-button { width: 38px; height: 38px; }
   .queue-popover { bottom: calc(clamp(14px, 3.5vh, 34px) + 132px); }
+}
+
+@media (max-width: 640px) {
+  .player-center::before { box-shadow: 0 -1px 5px 1px color-mix(in srgb, var(--dock-edge-light) 42%, transparent); }
+  .player-shell :is(.player-controls, .player-actions)::before { inset-block: -1px; mask-image: none; }
 }

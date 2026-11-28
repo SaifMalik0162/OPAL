@@ -1443,7 +1443,7 @@
 .library-sleeve-back .library-sleeve-track-toggle {
   --pill-lift: 0px;
   --pill-scale: 1;
-  opacity: 1;
+  opacity: var(--pill-visible-opacity, 1);
   pointer-events: auto;
 }
 
@@ -1475,7 +1475,7 @@
   .library-sleeve-track-toggle {
     --pill-lift: 0px;
     --pill-scale: 1;
-    opacity: 1;
+    opacity: var(--pill-visible-opacity, 1);
     pointer-events: auto;
   }
 }

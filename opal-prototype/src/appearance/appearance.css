@@ -742,14 +742,18 @@
 }
 
 [data-appearance-scheme="light"] .player-shell {
+  --dock-edge-light: #ffffffcf;
+  --dock-edge-shadow: #3a284b1f;
+  --dock-well-shadow: #3a284b21;
+  --dock-focus: var(--opal-accent);
   border-color: var(--surface-line);
   background: var(--player-surface);
 }
 
 [data-appearance-scheme="light"] .player-center {
+  --player-center-rim: rgba(255, 255, 255, .43);
   border-color: var(--surface-line);
   background: color-mix(in srgb, var(--surface-deep) 56%, transparent);
-  box-shadow: inset 0 1px rgba(255, 255, 255, .7);
 }
 
 [data-appearance-scheme="light"] .player-cover-wash::after {
@@ -778,7 +782,7 @@
 
 [data-appearance-scheme="light"] .player-controls .play-button {
   background: var(--accent-wash);
-  box-shadow: inset 0 0 0 1px var(--surface-line);
+  box-shadow: inset 0 1px 0 var(--dock-edge-light), inset 0 -1px 0 var(--dock-edge-shadow), 0 2px 4px var(--dock-well-shadow);
   color: var(--opal-accent);
 }
 
