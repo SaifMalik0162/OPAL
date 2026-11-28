@@ -63,5 +63,7 @@ test("Listen utilities are mutually exclusive", () => {
   state = listenStateReducer(state, { type: "OPEN_LISTEN_UTILITY", utility: "queue" });
   state = listenStateReducer(state, { type: "OPEN_LISTEN_UTILITY", utility: "moment-composer" });
   assert.deepEqual(state.listen.utility, { type: "moment-composer" });
+  state = listenStateReducer(state, { type: "OPEN_LISTEN_UTILITY", utility: "moment-reader" });
+  assert.deepEqual(state.listen.utility, { type: "moment-reader" });
   assert.deepEqual(listenStateReducer(state, { type: "CLOSE_LISTEN_UTILITY" }).listen.utility, { type: "closed" });
 });

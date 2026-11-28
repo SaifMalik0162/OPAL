@@ -91,7 +91,7 @@ export function listenStateReducer(state, action) {
         },
       };
     case "OPEN_LISTEN_UTILITY": {
-      const allowed = ["notes", "queue", "volume", "moment-composer", "overflow"];
+      const allowed = ["notes", "queue", "volume", "moment-composer", "moment-reader", "overflow"];
       if (!allowed.includes(action.utility)) return state;
       return { ...state, listen: { ...state.listen, utility: { type: action.utility } } };
     }

@@ -3,7 +3,10 @@ import { createPortal } from "react-dom";
 import {
   ArrowDown,
   Check,
+  DotsThree,
+  Info,
   ListBullets,
+  Notebook,
   NotePencil,
   Pause,
   Play,
@@ -18,6 +21,7 @@ import {
 } from "@phosphor-icons/react";
 import { useOverlayLayer } from "../useOverlayLayer.js";
 import { WaveformProgress } from "../player/WaveformProgress.jsx";
+import { CarouselNotesSurface } from "../notes/CarouselNotesSurface.jsx";
 import { clampPreviewPosition } from "./listen-state.js";
 import "./listen.css";
 
@@ -35,6 +39,8 @@ export function ListenSurface({
   binding,
   project,
   track,
+  projects = [],
+  noteManager,
   playbackProject,
   playbackTrack,
   playbackState,
@@ -50,6 +56,7 @@ export function ListenSurface({
   utility,
   originRect,
   nativeAvailable,
+  childDialogOpen = false,
   onClose,
   onOpened,
   onClosed,
@@ -68,12 +75,19 @@ export function ListenSurface({
   onToggleMute,
   onSelectQueueTrack,
   onCreateMoment,
+  onFlushNotes,
+  onOpenTrackDetails,
+  onJumpToMoment,
 }) {
   const surfaceRef = useRef(null);
   const collapseRef = useRef(null);
   const utilityTriggerRef = useRef(null);
   const momentTextareaRef = useRef(null);
+  const notesEditorRef = useRef(null);
+  const notesRetryRef = useRef(null);
+  const notesCloseRef = useRef(null);
   const utilityBeforeCloseRef = useRef("closed");
+  const childDialogWasOpenRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const onCloseUtilityRef = useRef(onCloseUtility);
   onCloseRef.current = onClose;
@@ -83,6 +97,27 @@ export function ListenSurface({
   const [momentTarget, setMomentTarget] = useState(null);
   const [momentStatus, setMomentStatus] = useState("");
   const [savingMoment, setSavingMoment] = useState(false);
+  const [momentReaderTarget, setMomentReaderTarget] = useState(null);
+  const [notesTarget, setNotesTarget] = useState(null);
+
+  const momentTargetProject = momentTarget
+    ? projects.find((item) => item.id === momentTarget.projectId) ?? (project?.id === momentTarget.projectId ? project : momentTarget.projectSnapshot)
+    : null;
+  const momentTargetTrack = momentTargetProject?.tracks.find((item) => item.id === momentTarget?.trackId)
+    ?? (track?.id === momentTarget?.trackId ? track : momentTarget?.trackSnapshot)
+    ?? null;
+  const momentTargetExists = Boolean(projects.some((item) => item.id === momentTarget?.projectId && item.tracks.some((itemTrack) => itemTrack.id === momentTarget?.trackId)));
+  const momentReaderProject = momentReaderTarget
+    ? projects.find((item) => item.id === momentReaderTarget.projectId) ?? (project?.id === momentReaderTarget.projectId ? project : momentReaderTarget.projectSnapshot)
+    : null;
+  const momentReaderTrack = momentReaderProject?.tracks.find((item) => item.id === momentReaderTarget?.trackId)
+    ?? (track?.id === momentReaderTarget?.trackId ? track : momentReaderTarget?.trackSnapshot)
+    ?? null;
+  const momentReaderMoments = momentReaderTrack?.moments ?? momentReaderTarget?.moments ?? [];
+  const selectedMoment = momentReaderMoments.find((item) => item.id === momentReaderTarget?.momentId) ?? momentReaderTarget?.momentSnapshot ?? null;
+  const notesProject = notesTarget
+    ? projects.find((item) => item.id === notesTarget.projectId) ?? notesTarget.projectSnapshot
+    : project;
 
   useOverlayLayer({
     elementRef: surfaceRef,
@@ -115,6 +150,8 @@ export function ListenSurface({
     if (utility?.type === "moment-composer") momentTextareaRef.current?.focus({ preventScroll: true });
     if (utility?.type === "queue") surfaceRef.current?.querySelector(".listen-queue-close")?.focus({ preventScroll: true });
     if (utility?.type === "volume") surfaceRef.current?.querySelector(".listen-volume-close")?.focus({ preventScroll: true });
+    if (utility?.type === "moment-reader") surfaceRef.current?.querySelector(".listen-moment-reader-close")?.focus({ preventScroll: true });
+    if (utility?.type === "overflow") surfaceRef.current?.querySelector(".listen-overflow-details")?.focus({ preventScroll: true });
   }, [utility?.type]);
 
   useEffect(() => {
@@ -123,6 +160,15 @@ export function ListenSurface({
     utilityBeforeCloseRef.current = "closed";
     window.requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
   }, [utility?.type]);
+
+  useEffect(() => {
+    if (childDialogWasOpenRef.current && !childDialogOpen && utility?.type === "overflow") {
+      utilityBeforeCloseRef.current = "overflow";
+      onCloseUtilityRef.current?.();
+      window.requestAnimationFrame(() => utilityTriggerRef.current?.focus({ preventScroll: true }));
+    }
+    childDialogWasOpenRef.current = childDialogOpen;
+  }, [childDialogOpen, utility?.type]);
 
   const isPreview = binding?.type === "preview";
   const displayDurationMs = isPreview ? Math.max(0, Number(track?.durationMs) || 0) : Math.max(0, Number(durationMs) || Number(track?.durationMs) || 0);
@@ -143,23 +189,63 @@ export function ListenSurface({
 
   function closeUtility() {
     utilityBeforeCloseRef.current = utility?.type ?? "closed";
+    if (utility?.type === "notes") setNotesTarget(null);
     onCloseUtility?.();
     window.requestAnimationFrame(() => utilityTriggerRef.current?.focus({ preventScroll: true }));
   }
 
-  function openMomentComposer(timeMs = displayElapsedMs) {
-    if (!project || !track) return;
-    setMomentTarget({ project, track, timeMs: clampPreviewPosition(timeMs, displayDurationMs) });
+  function openNotesUtility(trigger) {
+    if (!project) return;
+    utilityTriggerRef.current = trigger;
+    setNotesTarget({ projectId: project.id, projectSnapshot: project, targetId: track?.id ?? "project" });
+    onOpenUtility?.("notes");
+  }
+
+  function openMomentComposer(timeMs = displayElapsedMs, trigger) {
+    if (isPreview || !project || !track) return;
+    if (trigger) utilityTriggerRef.current = trigger;
+    setMomentTarget({ projectId: project.id, trackId: track.id, projectSnapshot: project, trackSnapshot: track, timeMs: clampPreviewPosition(timeMs, displayDurationMs) });
     setMomentStatus("");
     onOpenUtility?.("moment-composer");
   }
 
+  function openMomentReader(momentOrGroup, trigger) {
+    if (!project || !track) return;
+    const group = Array.isArray(momentOrGroup) ? momentOrGroup : [momentOrGroup];
+    const moment = group[0];
+    if (!moment) return;
+    if (trigger) utilityTriggerRef.current = trigger;
+    setMomentReaderTarget({
+      projectId: project.id,
+      trackId: track.id,
+      projectSnapshot: project,
+      trackSnapshot: track,
+      momentId: moment.id,
+      momentSnapshot: moment,
+      moments: track.moments ?? [],
+      groupIds: group.map((item) => item.id),
+    });
+    onOpenUtility?.("moment-reader");
+  }
+
+  function cancelMomentComposer() {
+    if (savingMoment) return;
+    setMomentDraft("");
+    setMomentTarget(null);
+    setMomentStatus("");
+    closeUtility();
+  }
+
+  function selectMomentForReading(moment) {
+    setMomentReaderTarget((current) => current ? { ...current, momentId: moment.id, momentSnapshot: moment } : current);
+  }
+
   async function saveMoment() {
-    if (!momentTarget || savingMoment) return;
+    if (!momentTarget || !momentTargetProject || !momentTargetTrack || savingMoment) return;
     setSavingMoment(true);
     setMomentStatus("");
     try {
-      const saved = await onCreateMoment?.(momentTarget.project, momentTarget.track, momentTarget.timeMs, momentDraft);
+      const saved = await onCreateMoment?.(momentTargetProject, momentTargetTrack, momentTarget.timeMs, momentDraft);
       if (saved) {
         setMomentDraft("");
         setMomentTarget(null);
@@ -227,6 +313,7 @@ export function ListenSurface({
           <button type="button" onClick={() => onBrowsePreview?.("playback")}>Go to playing</button>
         </div>}
         {isPreview && !hasOtherPlayback && <p className="listen-preview-status" role="status">Ready to listen</p>}
+        {isPreview && <p className="listen-moment-preview-help">Play this track first to add a moment.</p>}
         {!isPreview && playbackError && <p className="listen-playback-error" role="alert">{playbackError}</p>}
         {!nativeAvailable && <p className="listen-playback-hint" role="status">Open the native OPAL app to play local audio.</p>}
         {nativeAvailable && !track.managedFilePath && <p className="listen-playback-hint" role="status">Audio file unavailable. Restore the track file, then try again.</p>}
@@ -246,8 +333,12 @@ export function ListenSurface({
           durationMs={displayDurationMs}
           showWaveform={true}
           moments={track.moments ?? []}
+          selectedMomentId={momentReaderTarget?.trackId === track.id ? momentReaderTarget.momentId : undefined}
+          groupCrowdedMoments
+          onSelectMoment={(moment, trigger) => openMomentReader(moment, trigger)}
+          onSelectMomentGroup={(group, trigger) => openMomentReader(group, trigger)}
           onChange={handlePositionChange}
-          onCreateMoment={openMomentComposer}
+          onCreateMoment={isPreview ? undefined : (timeMs, trigger) => openMomentComposer(timeMs, trigger)}
           formatTime={formatListenTime}
         /> : <div className="listen-waveform-placeholder" role="status">No track selected</div>}
         <time>{formatListenTime(displayDurationMs)}</time>
@@ -281,11 +372,20 @@ export function ListenSurface({
             type="button"
             className={utility?.type === "moment-composer" ? "is-on" : ""}
             onClick={(event) => { utilityTriggerRef.current = event.currentTarget; openMomentComposer(); }}
-            aria-label="Add a moment at this position"
+            aria-label={isPreview ? "Add moment · play this track first" : "Add moment"}
             aria-expanded={utility?.type === "moment-composer"}
-            title="Add moment"
-            disabled={!project || !track || !displayDurationMs}
+            title={isPreview ? "Play this track first to add a moment" : "Add moment"}
+            disabled={!project || !track || !displayDurationMs || isPreview}
           ><NotePencil size={19} /></button>
+          <button
+            ref={utility?.type === "notes" ? utilityTriggerRef : undefined}
+            type="button"
+            className={utility?.type === "notes" ? "is-on" : ""}
+            onClick={(event) => openNotesUtility(event.currentTarget)}
+            aria-label="Open Notes for this version"
+            aria-expanded={utility?.type === "notes"}
+            title="Notes"
+          ><Notebook size={19} /></button>
           <button
             ref={utility?.type === "volume" ? utilityTriggerRef : undefined}
             type="button"
@@ -295,10 +395,19 @@ export function ListenSurface({
             aria-expanded={utility?.type === "volume"}
             title="Global volume"
           >{muted ? <SpeakerX size={19} /> : <SpeakerHigh size={19} />}</button>
+          <button
+            ref={utility?.type === "overflow" ? utilityTriggerRef : undefined}
+            type="button"
+            className={utility?.type === "overflow" ? "is-on" : ""}
+            onClick={(event) => { utilityTriggerRef.current = event.currentTarget; onOpenUtility?.("overflow"); }}
+            aria-label="Open track options"
+            aria-expanded={utility?.type === "overflow"}
+            title="Track options"
+          ><DotsThree size={21} /></button>
         </div>
       </div>
 
-      {utility?.type === "queue" && <section className="listen-utility-panel listen-queue-panel" role="region" aria-label="Current playback queue">
+      {utility?.type === "queue" && <ListenUtilityLayer className="listen-utility-panel listen-queue-panel" role="region" ariaLabel="Current playback queue" onEscape={closeUtility}>
         <header><span><strong>Playback queue</strong><small>{playbackProject ? `Playing from ${playbackProject.title}` : "No active playback"}</small></span><button type="button" className="listen-queue-close" onClick={closeUtility} aria-label="Close playback queue"><X size={16} /></button></header>
         {playbackProject && playbackTrack && <div className="listen-queue-current"><small>Current track</small><strong>{playbackTrack.title}</strong><span>{playbackTrack.versionName ?? "Original"} · {playbackProject.title}</span></div>}
         <div className="listen-queue-list">
@@ -307,20 +416,104 @@ export function ListenSurface({
           </button>)}
           {(!playbackProject || queue.slice(Math.max(0, queueIndex + 1)).length === 0) && <p className="listen-queue-empty">{playbackProject ? "Nothing else is queued." : "Start a track to create a playback queue."}</p>}
         </div>
-      </section>}
+      </ListenUtilityLayer>}
 
-      {utility?.type === "volume" && <section className="listen-utility-panel listen-volume-panel" role="group" aria-label="Global volume">
+      {utility?.type === "volume" && <ListenUtilityLayer className="listen-utility-panel listen-volume-panel" role="group" ariaLabel="Global volume" onEscape={closeUtility}>
         <header><span><strong>Global volume</strong><small>Controls the app’s audio output</small></span><button type="button" className="listen-volume-close" onClick={closeUtility} aria-label="Close global volume"><X size={16} /></button></header>
         <div className="listen-volume-control"><button type="button" onClick={onToggleMute} aria-label={muted ? "Unmute output" : "Mute output"}>{muted ? <SpeakerX size={18} /> : <SpeakerHigh size={18} />}</button><input aria-label="Global output volume" type="range" min="0" max="100" value={muted ? 0 : volume} onChange={onVolumeChange} /><span>{muted ? "Muted" : `${Math.round(volume)}%`}</span></div>
-      </section>}
+      </ListenUtilityLayer>}
 
-      {utility?.type === "moment-composer" && <section className="listen-utility-panel listen-moment-panel" role="region" aria-label="Add a listening moment">
-        <header><span><strong>Add a moment</strong><small>{momentTarget ? `${momentTarget.track.title} · ${formatListenTime(momentTarget.timeMs)}` : "Current track"}</small></span><button type="button" onClick={closeUtility} aria-label="Close moment composer"><X size={16} /></button></header>
+      {utility?.type === "moment-composer" && <ListenUtilityLayer className="listen-utility-panel listen-moment-panel" role="region" ariaLabel="Add a listening moment" onEscape={cancelMomentComposer}>
+        <header><span><strong>Add a moment</strong><small title={`${momentTargetProject?.title ?? momentTarget?.projectSnapshot?.title ?? "Project"} · ${momentTargetTrack?.title ?? momentTarget?.trackSnapshot?.title ?? "Track"} · ${momentTargetTrack?.versionName ?? momentTarget?.trackSnapshot?.versionName ?? "Original"} · ${formatListenTime(momentTarget?.timeMs ?? displayElapsedMs)}`}>
+          {momentTargetProject?.title ?? momentTarget?.projectSnapshot?.title ?? "Project"} · {momentTargetTrack?.title ?? momentTarget?.trackSnapshot?.title ?? "Track"} ({momentTargetTrack?.versionName ?? momentTarget?.trackSnapshot?.versionName ?? "Original"}) · {formatListenTime(momentTarget?.timeMs ?? displayElapsedMs)}
+        </small></span><button type="button" onClick={cancelMomentComposer} aria-label="Cancel moment" disabled={savingMoment}><X size={16} /></button></header>
+        {!momentTargetExists && <p className="listen-moment-target-warning" role="status">This track is no longer in the library. Your note stays here.</p>}
         <textarea ref={momentTextareaRef} value={momentDraft} onChange={(event) => setMomentDraft(event.target.value)} placeholder="What do you want to remember?" aria-label="Moment note" />
-        <footer><span role="status">{momentStatus || "This moment will be saved to the selected track."}</span><button type="button" onClick={saveMoment} disabled={savingMoment || !momentTarget}>{savingMoment ? "Saving…" : "Add moment"}<Check size={14} /></button></footer>
-      </section>}
+        <footer><span role="status">{momentStatus || "Timestamp captured · playback keeps going"}</span><div><button type="button" className="listen-utility-cancel" onClick={cancelMomentComposer} disabled={savingMoment}>Cancel</button><button type="button" onClick={saveMoment} disabled={savingMoment || !momentTarget}>{savingMoment ? "Saving…" : momentStatus ? "Retry save" : "Save moment"}<Check size={14} /></button></div></footer>
+      </ListenUtilityLayer>}
+
+      {utility?.type === "moment-reader" && momentReaderTrack && <ListenUtilityLayer className="listen-utility-panel listen-moment-reader" role="region" ariaLabel={`Moments on ${momentReaderTrack.title}`} onEscape={closeUtility}>
+        <header><span><strong>{momentReaderTrack.title}</strong><small>{momentReaderProject?.title ?? "Removed project"} · {momentReaderMoments.length} {momentReaderMoments.length === 1 ? "moment" : "moments"}</small></span><button type="button" className="listen-moment-reader-close" onClick={closeUtility} aria-label="Close moment notes"><X size={16} /></button></header>
+        {selectedMoment && <article className="listen-moment-thought">
+          <div><time>{formatListenTime(selectedMoment.timeMs)}</time><small>{selectedMoment.isResolved ? "Resolved" : selectedMoment.state ?? "Moment"}</small></div>
+          <p>{selectedMoment.text?.trim() || "No note has been added to this moment yet."}</p>
+          <button type="button" onClick={() => onJumpToMoment?.(momentReaderProject, momentReaderTrack, selectedMoment)} disabled={!momentReaderProject || !momentReaderTrack}>Jump to {formatListenTime(selectedMoment.timeMs)}</button>
+        </article>}
+        <div className="listen-moment-reader-list" role="list" aria-label="All moments on this track">
+          {[...momentReaderMoments].sort((left, right) => left.timeMs - right.timeMs).map((moment) => <div key={moment.id} role="listitem">
+            <button type="button" className={moment.id === selectedMoment?.id ? "is-selected" : ""} onClick={() => selectMomentForReading(moment)} aria-pressed={moment.id === selectedMoment?.id}>
+              <time>{formatListenTime(moment.timeMs)}</time><span>{moment.text?.trim() || "No note yet"}</span>
+            </button>
+          </div>)}
+        </div>
+      </ListenUtilityLayer>}
+
+      {utility?.type === "overflow" && <ListenUtilityLayer className="listen-utility-panel listen-overflow-panel" role="region" ariaLabel="Track options" onEscape={closeUtility}>
+        <header><span><strong>Track options</strong><small>{track?.title ?? "Selected track"}</small></span><button type="button" onClick={closeUtility} aria-label="Close track options"><X size={16} /></button></header>
+        <button type="button" className="listen-overflow-details" onClick={() => { if (project && track) onOpenTrackDetails?.(project, track); }} disabled={!project || !track}><Info size={16} /><span>Track details</span><small>File metadata and versions</small></button>
+      </ListenUtilityLayer>}
     </footer>
+
+    {utility?.type === "notes" && notesProject && <ListenNotesUtility
+      project={notesProject}
+      projectAvailable={projects.some((item) => item.id === notesProject.id)}
+      manager={noteManager}
+      nativeAvailable={nativeAvailable}
+      preferredTargetId={notesTarget?.targetId ?? track?.id}
+      onFlushNotes={onFlushNotes}
+      onClose={closeUtility}
+      editorRef={notesEditorRef}
+      retryRef={notesRetryRef}
+      closeRef={notesCloseRef}
+    />}
   </section>;
 
   return createPortal(surface, document.body);
+}
+
+function ListenUtilityLayer({ className, role = "region", ariaLabel, onEscape, children }) {
+  const layerRef = useRef(null);
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+  useOverlayLayer({
+    elementRef: layerRef,
+    modal: false,
+    trapFocus: true,
+    initialFocus: false,
+    onEscape: () => onEscapeRef.current?.(),
+  });
+  return <section ref={layerRef} data-overlay-layer className={className} role={role} aria-label={ariaLabel}>{children}</section>;
+}
+
+function ListenNotesUtility({ project, projectAvailable, manager, nativeAvailable, preferredTargetId, onFlushNotes, onClose, editorRef, retryRef, closeRef }) {
+  const layerRef = useRef(null);
+  useOverlayLayer({
+    elementRef: layerRef,
+    modal: true,
+    trapFocus: true,
+    getInitialFocus: () => editorRef.current,
+    onEscape: () => closeRef.current?.(),
+  });
+  if (!project || typeof document === "undefined") return null;
+  return createPortal(
+    <div ref={layerRef} data-overlay-layer className="listen-notes-layer" role="dialog" aria-modal="true" aria-labelledby="library-notes-title" tabIndex={-1}>
+      <div className="listen-notes-backdrop" aria-hidden="true" />
+      <div className="listen-notes-drawer">
+        <CarouselNotesSurface
+          project={project}
+          manager={manager}
+          nativeAvailable={nativeAvailable}
+          preferredTargetId={preferredTargetId}
+          onFlushNotes={onFlushNotes}
+          onClose={onClose}
+          editorRef={editorRef}
+          retryRef={retryRef}
+          closeRef={closeRef}
+          variant="listen"
+          projectAvailable={projectAvailable}
+        />
+      </div>
+    </div>,
+    document.body,
+  );
 }

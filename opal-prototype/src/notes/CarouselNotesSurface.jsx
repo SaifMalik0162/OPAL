@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowCounterClockwise, Check, NotePencil } from "@phosphor-icons/react";
 import { noteKeyForContext } from "../note-store.js";
 import { useNoteContext } from "./useNoteContext.js";
@@ -20,7 +20,7 @@ function groupNoteVersions(project) {
   return [...groups.values()];
 }
 
-export function CarouselNotesSurface({ project, manager, nativeAvailable, preferredTargetId, onFlushNotes, onClose, editorRef, retryRef, closeRef }) {
+export function CarouselNotesSurface({ project, manager, nativeAvailable, preferredTargetId, onFlushNotes, onClose, editorRef, retryRef, closeRef, variant = "carousel", returnLabel, projectAvailable = true }) {
   const versions = useMemo(() => groupNoteVersions(project), [project]);
   const validTargetIds = useMemo(() => new Set((project.tracks ?? []).map((track) => track.id)), [project]);
   const [targetId, setTargetId] = useState(() => validTargetIds.has(preferredTargetId) ? preferredTargetId : "project");
@@ -28,6 +28,7 @@ export function CarouselNotesSurface({ project, manager, nativeAvailable, prefer
   const transitionIdRef = useRef(0);
   const pendingCommitRef = useRef(null);
   const focusRetryAfterRenderRef = useRef(false);
+  const projectIdRef = useRef(project.id);
   const key = noteKeyForContext({ projectId: project.id, targetId });
   const noteTrack = targetId === "project" ? null : project.tracks.find((track) => track.id === targetId) ?? null;
   const persistedText = targetId === "project" ? project.projectNote?.text ?? "" : noteTrack?.note?.text ?? "";
@@ -80,8 +81,21 @@ export function CarouselNotesSurface({ project, manager, nativeAvailable, prefer
   }
 
   closeRef.current = () => { void flushThen(onClose); };
+  useEffect(() => {
+    if (projectIdRef.current !== project.id) {
+      projectIdRef.current = project.id;
+      const nextTargetId = validTargetIds.has(preferredTargetId) ? preferredTargetId : "project";
+      if (targetId !== nextTargetId) void flushThen(() => setTargetId(nextTargetId));
+      return;
+    }
+    if (targetId !== "project" && !validTargetIds.has(targetId)) {
+      void flushThen(() => setTargetId("project"));
+    }
+  }, [project.id, preferredTargetId, targetId, validTargetIds]);
 
-  return <section className="carousel-notes-surface" id="library-notes-surface" role="region" aria-labelledby="library-notes-title">
+  const closeText = returnLabel ?? (variant === "listen" ? "Listen" : "Cover");
+
+  return <section className={`carousel-notes-surface${variant === "listen" ? " listen-notes-editor" : ""}`} id="library-notes-surface" role="region" aria-labelledby="library-notes-title">
     <img className="carousel-notes-art" src={project.artwork} alt="" draggable="false" />
     <div className="carousel-notes-wash" aria-hidden="true" />
     <header className="carousel-notes-header">
@@ -89,15 +103,17 @@ export function CarouselNotesSurface({ project, manager, nativeAvailable, prefer
         <NotePencil size={16} aria-hidden="true" />
         <div><h2 id="library-notes-title">Notes</h2><small>{project.title}</small></div>
       </div>
-      <button className="carousel-notes-cover" type="button" onClick={() => closeRef.current?.()} aria-label="Return to cover">
-        <ArrowCounterClockwise size={14} aria-hidden="true" /><span>Cover</span>
+      <button className="carousel-notes-cover" type="button" onClick={() => closeRef.current?.()} aria-label={`Return to ${closeText}`}>
+        <ArrowCounterClockwise size={14} aria-hidden="true" /><span>{closeText}</span>
       </button>
     </header>
     <div className="carousel-notes-scroll">
+      {!projectAvailable && <p className="carousel-notes-invalid-context" role="status">This project is no longer in the library. Your draft stays open if it cannot be saved.</p>}
       <label className="carousel-notes-context">
         <span>Scope</span>
         <select aria-label="Note context" value={targetId} onChange={(event) => changeTarget(event.target.value)}>
           <option value="project">Project</option>
+          {targetId !== "project" && !validTargetIds.has(targetId) && <option value={targetId}>{noteTrack?.versionName ?? "Removed version"} · draft retained</option>}
           {versions.map((group) => <optgroup key={group.id} label={group.title}>
             {group.versions.map((version) => <option key={version.id} value={version.id}>{version.versionName || "Original"}</option>)}
           </optgroup>)}

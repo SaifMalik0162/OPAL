@@ -2246,6 +2246,24 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     startPlayback(active.project, track, index, active.queue, 0, true, active.sequenceMode);
   }, []);
 
+  function jumpListenToMoment(project, track, moment) {
+    if (!project || !track || !moment) return;
+    const targetMs = clampPreviewPosition(moment.timeMs, track.durationMs || durationMs);
+    const active = playbackRef.current;
+    const sameTrack = active.projectId === project.id && active.trackId === track.id;
+    if (sameTrack && playbackState !== "ended" && playbackState !== "error") {
+      playbackRef.current = { ...active, pendingSeekMs: targetMs };
+      setElapsedMs(targetMs);
+      const audio = audioRef.current;
+      if (audio && audio.readyState >= 1 && Number.isFinite(audio.duration)) {
+        try { audio.currentTime = Math.min(targetMs / 1000, audio.duration); } catch { /* metadata may still be settling */ }
+      }
+      return;
+    }
+    dispatchListenUi({ type: "BIND_LISTEN_PLAYBACK" });
+    startPlayback(project, track, -1, null, targetMs, true, active.sequenceMode);
+  }
+
   useEffect(() => {
     const surface = listenUiState.carouselSurface;
     if (surface.type === "closed") return;
@@ -2390,6 +2408,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       binding={listenBinding}
       project={listenProject}
       track={listenTrack}
+      projects={projects}
+      noteManager={noteContextManagerRef.current}
       playbackProject={activePlaybackProject}
       playbackTrack={activePlaybackTrack}
       playbackState={playbackState}
@@ -2405,6 +2425,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       utility={listenUiState.listen.utility}
       originRect={listenOriginRect}
       nativeAvailable={isTauri()}
+      childDialogOpen={Boolean(trackInfo && listenSurfaceActive)}
       onClose={closeListen}
       onOpened={finishListenOpening}
       onClosed={finishListenClosing}
@@ -2423,6 +2444,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       onToggleMute={() => setMuted((value) => !value)}
       onSelectQueueTrack={selectQueuedPlaybackTrack}
       onCreateMoment={createMoment}
+      onFlushNotes={flushNoteSave}
+      onOpenTrackDetails={(project, track) => setTrackInfo({ project, track })}
+      onJumpToMoment={jumpListenToMoment}
     />}
     {showWelcome && (
       <DialogFrame
