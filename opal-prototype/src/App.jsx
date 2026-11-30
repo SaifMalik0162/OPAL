@@ -1,4 +1,5 @@
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
+import { HeaderLayoutSwitch, HeaderSort as LibrarySort } from "./HeaderControls.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -377,6 +378,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [sortMode, setSortMode] = useState(readSortPreference);
   const [projectSection, setProjectSection] = useState("tracks");
   const [noteTargetId, setNoteTargetId] = useState(null);
@@ -412,6 +414,11 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const noteStoreRef = useRef(null);
   const noteContextManagerRef = useRef(null);
   const searchInputRef = useRef(null);
+  const searchToggleRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
   const closeInProgressRef = useRef(false);
   const importActiveProjectsRef = useRef(new Set());
   const lastImportRequestRef = useRef(null);
@@ -685,6 +692,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       if (showWelcome || hasActiveOverlay()) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setSearchOpen(true);
         searchInputRef.current?.focus();
         return;
       }
@@ -2331,11 +2339,21 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       {visibleAppearance.themeId === "custom" && visibleBackgroundUrl && <img className="appearance-background-image" src={visibleBackgroundUrl} alt="" />}
     </div>
     <header className="topbar" onMouseDown={handleWindowMouseDown} inert={libraryShowing && listenUiState.carouselSurface.type !== "closed"}>
-      <div className="topbar-left"><button className="brand-lockup" type="button" onClick={() => returnToLibrary()} aria-label="Open OPAL library"><img className="brand-mark" src="/opal-mark.png" alt="" /><span className="brand-name">OPAL</span></button>{(import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1") && <span className="development-badge">Development</span>}<label className="search-field"><MagnifyingGlass size={14} weight="regular" /><input ref={searchInputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" />{query && <button type="button" className="clear-search" onClick={() => setQuery("")} aria-label="Clear search"><X size={13} /></button>}</label></div>
-      <div className="top-navigation" role="group" aria-label="Library layout">
-        <button type="button" className={carouselShowing ? "is-active" : ""} aria-pressed={carouselShowing} onClick={() => returnToLibrary("carousel")}>Carousel</button>
-        <button type="button" className={gridShowing ? "is-active" : ""} aria-pressed={gridShowing} onClick={() => returnToLibrary("grid")}>Grid</button>
-      </div>
+      <div className="topbar-left"><button className="brand-lockup" type="button" onClick={() => returnToLibrary()} aria-label="Open OPAL library"><img className="brand-mark" src="/opal-mark.png" alt="" /><span className="brand-name">OPAL</span></button>{(import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1") && <span className="development-badge">Development</span>}<div className={`header-search${searchOpen ? " is-open" : ""}`} role="search" onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !query) setSearchOpen(false);
+      }} onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setQuery("");
+        setSearchOpen(false);
+        searchToggleRef.current?.focus();
+      }}>
+        <button ref={searchToggleRef} type="button" className="header-search-toggle" aria-label={searchOpen ? "Focus search" : "Search library"} aria-expanded={searchOpen} aria-controls="header-search-input" title="Search (⌘/Ctrl K)" onClick={() => { setSearchOpen(true); searchInputRef.current?.focus(); }}><MagnifyingGlass size={16} weight="regular" /></button>
+        <input id="header-search-input" ref={searchInputRef} value={query} disabled={!searchOpen} tabIndex={searchOpen ? 0 : -1} aria-hidden={!searchOpen} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search library" />
+        <button type="button" className="header-search-close" tabIndex={searchOpen ? 0 : -1} disabled={!searchOpen} aria-hidden={!searchOpen} aria-label={query ? "Clear and close search" : "Close search"} onClick={() => { setQuery(""); setSearchOpen(false); searchToggleRef.current?.focus(); }}><X size={13} /></button>
+      </div></div>
+      <HeaderLayoutSwitch layout={gridShowing ? "grid" : carouselShowing ? "carousel" : "none"} onChange={returnToLibrary} />
       <div className="topbar-actions">
         <LibrarySort mode={sortMode} onChange={setSortMode} hidden={!libraryShowing} />
         <button
@@ -2516,18 +2534,6 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     {diagnosticsOpen && <DiagnosticsDialog diagnostics={diagnostics} notice={diagnosticsNotice} onCopy={copyDiagnostics} onExport={exportDiagnostics} onClose={() => setDiagnosticsOpen(false)} />}
     {confirmState && <ConfirmDialog {...confirmState} busy={confirmBusy} onClose={() => { if (!confirmBusy) setConfirmState(null); }} onConfirm={async () => { if (confirmBusy) return; const action = confirmState.onConfirm; setConfirmBusy(true); try { if ((await action()) !== false) setConfirmState(null); } finally { setConfirmBusy(false); } }} />}
   </div>;
-}
-
-function LibrarySort({ mode, onChange, hidden }) {
-  return <label className={`sort-control topbar-sort-control${hidden ? " is-placeholder" : ""}`} aria-hidden={hidden || undefined}>
-    <span>Sort</span>
-    <select value={mode} onChange={(event) => onChange(event.target.value)} aria-label="Sort projects" disabled={hidden}>
-      <option value="updated">Recently updated</option>
-      <option value="newest">Newest</option>
-      <option value="alphabetical">A–Z</option>
-    </select>
-    <CaretDown size={13} />
-  </label>;
 }
 
 function LibraryGrid({ projects, selectedId, dropTargetKey, query, trackMatches, onOpenProject, onCreateProject, onClearSearch }) {

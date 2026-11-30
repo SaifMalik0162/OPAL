@@ -16,6 +16,7 @@ import "./project-detail.css";
 import "./appearance/appearance.css";
 import "./responsive-layout.css";
 import "./carousel-actions.css";
+import "./header.css";
 
 const appearancePreference = readAppearancePreference();
 initializeAppearance(appearancePreference.appearance);
