@@ -1,3 +1,4 @@
+import { DEFAULT_COVER_ARTWORK } from "../appearance/default-cover.js";
 import { VolumePopover } from "../player/VolumePopover.jsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -135,6 +136,7 @@ export function ListenSurface({
   const surfaceRef = useRef(null);
   const collapseRef = useRef(null);
   const utilityTriggerRef = useRef(null);
+  const focusVolumeOnOpen = useRef(true);
   const momentTextareaRef = useRef(null);
   const notesEditorRef = useRef(null);
   const notesRetryRef = useRef(null);
@@ -230,6 +232,7 @@ export function ListenSurface({
   useEffect(() => {
     let current = true;
     setAtmospherePalette(null);
+    if (project?.artwork === DEFAULT_COVER_ARTWORK) return;
     getArtworkAtmosphere(project?.artwork).then((palette) => {
       if (current) setAtmospherePalette(palette);
     });
@@ -528,6 +531,14 @@ export function ListenSurface({
     </div>
 
     <footer className="listen-controls">
+      <div className="listen-transport">
+        <div className="listen-primary-transport">
+          <button type="button" onClick={() => isPreview ? onBrowsePreview?.(-1) : onPrevious?.()} disabled={!project || !track} title="Previous track" aria-label="Previous track"><SkipBack size={19} weight="fill" /></button>
+          <button type="button" className="listen-primary-play" onClick={() => isPreview ? onPlayDisplayed?.(project, track, displayElapsedMs) : onTogglePlayback?.()} disabled={!project || !track || (!isPreview && playbackState === "loading")} title={isPreview ? "Play preview" : primaryLabel} aria-label={primaryLabel}>
+            {isPlaying ? <Pause size={23} weight="fill" /> : <Play className="listen-primary-play-glyph" size={23} weight="fill" />}
+          </button>
+          <button type="button" onClick={() => isPreview ? onBrowsePreview?.(1) : onNext?.()} disabled={!project || !track} title="Next track" aria-label="Next track"><SkipForward size={19} weight="fill" /></button>
+        </div>
       <div className="listen-waveform-row">
         <time>{formatListenTime(displayElapsedMs)}</time>
         <div className="listen-waveform-channel">
@@ -549,9 +560,7 @@ export function ListenSurface({
         </div>
         <time>{formatListenTime(displayDurationMs)}</time>
       </div>
-      {!displayDurationMs && project && track && <p className="listen-duration-fallback" role="status">Track duration is unavailable. Seeking will be enabled when metadata is available.</p>}
-      <div className="listen-transport">
-        <div className="listen-transport-side listen-transport-left">
+        <div className="listen-transport-side listen-transport-right">
           <button
             type="button"
             className={utility?.type === "notes" ? "is-on" : ""}
@@ -560,16 +569,8 @@ export function ListenSurface({
             aria-expanded={utility?.type === "notes"}
             title="Notes"
             disabled={!project || !track}
-          ><Notebook size={17} /><span>Notes</span></button>
-        </div>
-        <div className="listen-primary-transport">
-          <button type="button" onClick={() => isPreview ? onBrowsePreview?.(-1) : onPrevious?.()} disabled={!project || !track} title="Previous track" aria-label="Previous track"><SkipBack size={19} weight="fill" /></button>
-          <button type="button" className="listen-primary-play" onClick={() => isPreview ? onPlayDisplayed?.(project, track, displayElapsedMs) : onTogglePlayback?.()} disabled={!project || !track || (!isPreview && playbackState === "loading")} title={isPreview ? "Play preview" : primaryLabel} aria-label={primaryLabel}>
-            {isPlaying ? <Pause size={23} weight="fill" /> : <Play className="listen-primary-play-glyph" size={23} weight="fill" />}
-          </button>
-          <button type="button" onClick={() => isPreview ? onBrowsePreview?.(1) : onNext?.()} disabled={!project || !track} title="Next track" aria-label="Next track"><SkipForward size={19} weight="fill" /></button>
-        </div>
-        <div className="listen-transport-side listen-transport-right">
+          ><Notebook size={19} /></button>
+
           <button
             type="button"
             className={utility?.type === "queue" ? "is-on" : ""}
@@ -584,13 +585,17 @@ export function ListenSurface({
               type="button" data-volume-trigger
               className={utility?.type === "volume" ? "is-on" : ""}
               disabled={notesOpen}
-              onClick={(event) => toggleUtility("volume", event.currentTarget)}
+              onClick={(event) => {
+                focusVolumeOnOpen.current = event.detail === 0;
+                toggleUtility("volume", event.currentTarget);
+              }}
               aria-label={utility?.type === "volume" ? "Close global volume" : "Open global volume"}
               aria-expanded={utility?.type === "volume"}
               title="Global volume"
             >{muted ? <SpeakerX size={19} /> : <SpeakerHigh size={19} />}</button>
             {utility?.type === "volume" && <VolumePopover
               className="listen-volume-popover"
+              initialFocus={focusVolumeOnOpen.current}
               volume={volume}
               muted={muted}
               onChange={onVolumeChange}
@@ -609,6 +614,8 @@ export function ListenSurface({
           ><DotsThree size={21} /></button>
         </div>
       </div>
+      {!displayDurationMs && project && track && <p className="listen-duration-fallback" role="status">Track duration is unavailable. Seeking will be enabled when metadata is available.</p>}
+
 
       {utility?.type === "queue" && <ListenUtilityLayer className="listen-utility-panel listen-queue-panel" role="region" ariaLabel="Current playback queue" onEscape={closeUtility}>
         <header><span><strong>Playback queue</strong><small>{playbackProject ? `Playing from ${playbackProject.title}` : "No active playback"}</small></span><button type="button" className="listen-queue-close" onClick={closeUtility} aria-label="Close playback queue"><X size={16} /></button></header>

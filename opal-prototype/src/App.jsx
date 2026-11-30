@@ -1,3 +1,4 @@
+import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -90,7 +91,6 @@ import {
   X,
 } from "@phosphor-icons/react";
 
-const FALLBACK_ARTWORK = "/artwork/opal-default-cover.png";
 const AUDIO_EXTENSIONS = ["wav", "mp3", "flac", "aiff", "aif", "m4a"];
 const AUDIO_FILTERS = [{ name: "Audio", extensions: AUDIO_EXTENSIONS }];
 const ARTWORK_FILTERS = [{ name: "Artwork", extensions: ["png", "jpg", "jpeg", "webp"] }];
@@ -149,7 +149,7 @@ function capsuleDeletionWarning(impact = {}) {
 function hydrateProject(project) {
   return {
     ...project,
-    artwork: isTauri() && project.artworkPath ? convertFileSrc(project.artworkPath) : FALLBACK_ARTWORK,
+    artwork: isTauri() && project.artworkPath ? convertFileSrc(project.artworkPath) : DEFAULT_COVER_ARTWORK,
     type: project.typeLabel,
     year: String(project.year),
     tracks: (project.tracks ?? []).map((track) => ({
@@ -179,7 +179,7 @@ function hydrateProject(project) {
 function hydrateCapsule(capsule) {
   return {
     ...capsule,
-    artwork: isTauri() && capsule.artworkPath ? convertFileSrc(capsule.artworkPath) : FALLBACK_ARTWORK,
+    artwork: isTauri() && capsule.artworkPath ? convertFileSrc(capsule.artworkPath) : DEFAULT_COVER_ARTWORK,
     tracks: (capsule.tracks ?? []).map((track) => ({
       ...track,
       groupId: track.groupId ?? track.id,

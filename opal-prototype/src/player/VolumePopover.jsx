@@ -2,11 +2,11 @@ import { useEffect, useRef } from "react";
 import { SpeakerHigh, SpeakerX } from "@phosphor-icons/react";
 import { useOverlayLayer } from "../useOverlayLayer.js";
 
-export function VolumePopover({ volume, muted, onChange, onToggleMute, onClose, className = "" }) {
+export function VolumePopover({ volume, muted, onChange, onToggleMute, onClose, className = "", initialFocus = true }) {
   const popoverRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useOverlayLayer({ elementRef: popoverRef, trapFocus: true, onEscape: () => onCloseRef.current() });
+  useOverlayLayer({ elementRef: popoverRef, trapFocus: true, initialFocus, onEscape: () => onCloseRef.current() });
   useEffect(() => {
     function handlePointerDown(event) {
       if (!popoverRef.current?.contains(event.target) && !event.target.closest?.(".volume-button, [data-volume-trigger]")) onCloseRef.current();

@@ -1,3 +1,5 @@
+import { defaultCoverFilter } from "./default-cover.js";
+
 export const THEMES = Object.freeze([
   {
     id: "opal",
@@ -346,6 +348,8 @@ function variablesForTheme(theme, custom) {
     : colors.accentForeground;
   const accentGloss = mixHex(accent, luminance(accentForeground) > luminance(accent) ? "#000000" : "#FFFFFF", 0.19);
   return {
+    "--opal-cover-filter": defaultCoverFilter(custom ? "custom" : theme.id, accent),
+    "--opal-cover-accent": accent,
     "--night": colors.canvas,
     "--night-soft": colors.nightSoft,
     "--plum": colors.plum,

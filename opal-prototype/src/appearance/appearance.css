@@ -959,3 +959,9 @@
   box-shadow: 0 0 0 2px var(--audio-drop-ring, color-mix(in srgb, var(--text-overlay-ink) 74%, transparent)),
     0 0 26px var(--audio-drop-glow, rgba(181, 153, 253, .52));
 }
+
+/* Only the bundled project fallback receives the appearance colorway. */
+:where(img[src$="/artwork/opal-default-cover.png"]) {
+  --cover-colorway: var(--opal-cover-filter, brightness(1));
+  filter: var(--cover-colorway);
+}

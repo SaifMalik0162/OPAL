@@ -77,7 +77,7 @@
 
 .carousel-notes-art {
   object-fit: cover;
-  filter: blur(23px) saturate(.9);
+  filter: var(--cover-colorway, brightness(1)) blur(23px) saturate(.9);
   opacity: .46;
 }
 
