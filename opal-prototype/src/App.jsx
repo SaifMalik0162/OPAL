@@ -364,6 +364,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [storageError, setStorageError] = useState("");
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateBannerPreview, setUpdateBannerPreview] = useState(0);
+  const [updateCardPreviewOpen, setUpdateCardPreviewOpen] = useState(false);
   const showUpdateBannerPreview = (import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1") && updateBannerPreview > 0;
   const [availableUpdate, setAvailableUpdate] = useState(null);
   const [updateStatus, setUpdateStatus] = useState("idle");
@@ -2383,17 +2384,17 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     />}
     {error && <div className="error-banner" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss message"><X size={14} /></button></div>}
     {notice && <div className="notice-banner" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss message"><X size={14} /></button></div>}
-    {!updateOpen && (availableUpdate || showUpdateBannerPreview) && (
+    {!updateOpen && !updateCardPreviewOpen && (availableUpdate || showUpdateBannerPreview) && (
       <button
         key={showUpdateBannerPreview ? `update-preview-${updateBannerPreview}` : "available-update"}
         type="button"
         className="update-available-banner"
-        onClick={showUpdateBannerPreview ? () => setUpdateBannerPreview(0) : openUpdates}
-        title={showUpdateBannerPreview ? "Dismiss the update banner preview" : undefined}
+        onClick={showUpdateBannerPreview ? () => { setUpdateBannerPreview(0); setUpdateCardPreviewOpen(true); } : openUpdates}
+        title={showUpdateBannerPreview ? "Preview the update card" : undefined}
       >
-        <CloudCheck size={15} />
-        {showUpdateBannerPreview ? "Demo · OPAL 0.1.0-alpha.5 is ready" : `OPAL ${availableUpdate.version} is ready`}
-        <ArrowUpRight size={14} />
+        <CloudCheck size={15} aria-hidden="true" />
+        <span>{showUpdateBannerPreview ? `Demo · OPAL ${WHATS_NEW_RELEASE.version} is ready` : `OPAL ${availableUpdate.version} is ready`}</span>
+        <ArrowUpRight size={14} aria-hidden="true" />
       </button>
     )}
     <main ref={stageRef} className="stage">
@@ -2504,6 +2505,14 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
         <WhatsNew onClose={dismissWhatsNew} />
       </DialogFrame>
     )}
+    {IS_DEVELOPMENT_BUILD && updateCardPreviewOpen && <UpdateDialog
+      preview
+      update={{ version: WHATS_NEW_RELEASE.version, body: "A new way to listen, notes right on the sleeve, and a more adaptive library and player." }}
+      appVersion={APP_VERSION}
+      status="available"
+      progress={{ received: 0, total: 0 }}
+      onClose={() => setUpdateCardPreviewOpen(false)}
+    />}
     {updateOpen && <UpdateDialog update={availableUpdate} appVersion={APP_VERSION} status={updateStatus} progress={updateProgress} error={updateError} busy={Boolean(importActive || libraryOperation)} onCheck={checkForUpdates} onInstall={installAvailableUpdate} onClose={() => setUpdateOpen(false)} />}
     {createOpen && <CreateProjectPrompt onClose={() => setCreateOpen(false)} onCreate={createProject} />}
     {editOpen && selectedProject && <ProjectEditorPrompt project={selectedProject} onClose={() => setEditOpen(false)} onSave={updateProject} />}
