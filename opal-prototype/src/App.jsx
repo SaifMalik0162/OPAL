@@ -1,3 +1,5 @@
+import { carouselSlots } from "./carousel-slots.js";
+import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
 import { HeaderLayoutSwitch, HeaderSort as LibrarySort } from "./HeaderControls.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
@@ -2601,6 +2603,7 @@ function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects
     onCreateProject={onCreateProject}
     onClearSearch={onClearSearch}
   />;
+  if (!visibleProjects.length && !query.trim()) return <EmptyProjectCarousel onCreateProject={onCreateProject} />;
   if (!visibleProjects.length) return <section className="library-screen view-stack empty-library-screen" aria-labelledby="empty-library-title">
     <LibraryEmpty query={query} onCreateProject={onCreateProject} onClearSearch={onClearSearch} />
   </section>;
@@ -2611,6 +2614,7 @@ function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects
     dropTargetKey={dropTargetKey}
     trackMatches={trackMatches}
     onOpenProject={onOpenProject}
+    onCreateProject={onCreateProject}
     onStep={onStep}
     onPlayTrack={onPlayTrack}
     onAddTracks={onAddTracks}
@@ -2628,16 +2632,29 @@ function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects
   />;
 }
 
-function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, onOpenProject, onStep, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, surface, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes, onSurfaceChange }) {
+function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, onOpenProject, onCreateProject, onStep, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, surface, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes, onSurfaceChange }) {
   const count = projects.length;
   const selectedIndex = Math.max(0, projects.findIndex((project) => project.id === selectedId));
-  const selected = projects[selectedIndex];
+  const [position, setPosition] = useState({ index: selectedIndex, cursor: selectedIndex });
+  const ringSize = Math.max(5, count);
+  const directionRef = useRef(1);
+  let cursor = position.cursor;
+  if (selectedIndex !== position.index) {
+    const currentIndex = ((cursor % ringSize) + ringSize) % ringSize;
+    let delta = selectedIndex - currentIndex;
+    if (Math.abs(delta) > ringSize / 2) delta -= Math.sign(delta) * ringSize;
+    if (Math.abs(delta) === ringSize / 2) delta = directionRef.current * Math.abs(delta);
+    cursor += delta;
+    setPosition({ index: selectedIndex, cursor });
+  }
+  const emptySelected = !projects[((cursor % ringSize) + ringSize) % ringSize];
+  const selected = projects[((cursor % ringSize) + ringSize) % ringSize] ?? projects[selectedIndex];
   const orbitRef = useRef(null);
   const previewCloseRef = useRef(null);
   const notesEditorRef = useRef(null);
   const notesRetryRef = useRef(null);
   const notesCloseRef = useRef(null);
-  const surfaceOpen = surface.projectId === selected.id && ["tracks", "notes"].includes(surface.type);
+  const surfaceOpen = !emptySelected && surface.projectId === selected.id && ["tracks", "notes"].includes(surface.type);
   const previewOpen = surfaceOpen && surface.type === "tracks";
   const notesOpen = surfaceOpen && surface.type === "notes";
   const listenOpen = listenState?.transition && listenState.transition !== "closed";
@@ -2645,38 +2662,20 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
   const tracks = useMemo(() => playbackTracks(selected, previewTrackId), [selected, previewTrackId]);
   const pointerRef = useRef(null);
   const suppressClickRef = useRef(false);
-  const directionRef = useRef(1);
   const wheelRef = useRef({ delta: 0, lastEvent: 0, lastStep: -Infinity });
   const actionReturnRef = useRef(null);
   const notesSheetRef = useRef(null);
   const notesClosingRef = useRef(false);
   const notesCloseTimerRef = useRef(null);
   const [notesClosing, setNotesClosing] = useState(false);
-  const [position, setPosition] = useState({ index: selectedIndex, cursor: selectedIndex });
-  let cursor = position.cursor;
-  if (selectedIndex !== position.index) {
-    let delta = selectedIndex - position.index;
-    if (Math.abs(delta) > count / 2) delta -= Math.sign(delta) * count;
-    if (Math.abs(delta) === count / 2) delta = directionRef.current * Math.abs(delta);
-    cursor += delta;
-    setPosition({ index: selectedIndex, cursor });
-  }
-
-  const visibleRadius = count >= 4 ? 2 : count >= 2 ? 1 : 0;
-  const radius = visibleRadius ? visibleRadius + 1 : 0;
-  // Absolute occurrence keys let a sleeve keep its artwork as it moves through the loop.
-  const cards = Array.from({ length: 2 * radius + 1 }, (_, i) => {
-    const offset = i - radius;
-    const slot = cursor + offset;
-    const index = ((slot % count) + count) % count;
-    return { project: projects[index], offset, slot };
-  });
+  const visibleRadius = 2;
+  const cards = carouselSlots(projects, cursor);
 
   useEffect(() => () => window.clearTimeout(notesCloseTimerRef.current), []);
 
   useEffect(() => {
-    if (surface.type !== "closed" && surface.projectId !== selected.id) onSurfaceChange("closed", surface.projectId);
-  }, [onSurfaceChange, selected.id, surface]);
+    if (surface.type !== "closed" && (emptySelected || surface.projectId !== selected.id)) onSurfaceChange("closed", surface.projectId);
+  }, [onSurfaceChange, selected.id, surface, emptySelected]);
 
   useOverlayLayer({
     active: previewOpen,
@@ -2701,7 +2700,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
         event.preventDefault();
         return;
       }
-      if (count < 2 || event.target.closest(".library-sleeve-back, .library-carousel-action-group") ) return;
+      if (event.target.closest(".library-sleeve-back, .library-carousel-action-group") ) return;
       event.preventDefault();
       const now = performance.now();
       const wheel = wheelRef.current;
@@ -2716,7 +2715,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
       if (orbit.contains(document.activeElement?.closest(".library-sleeve-back, .library-carousel-action-group"))) {
         orbit.focus({ preventScroll: true });
       }
-      onStep(directionRef.current);
+      step(directionRef.current);
     }
 
     orbit.addEventListener("wheel", handleWheel, { passive: false });
@@ -2751,19 +2750,20 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
   }
 
   function step(direction) {
-    if (count < 2 || notesOpen) return;
+    if (notesOpen) return;
     const orbit = orbitRef.current;
     if (orbit?.contains(document.activeElement?.closest(".library-sleeve-back, .library-carousel-action-group"))) {
       orbit.focus({ preventScroll: true });
     }
     directionRef.current = direction;
-    onStep(direction);
+    if (count < 5) setPosition((current) => ({ ...current, cursor: current.cursor + direction }));
+    else onStep(direction);
   }
 
   function handlePointerDown(event) {
     if (!event.isPrimary || event.button !== 0) return;
     suppressClickRef.current = false;
-    if (notesOpen || count < 2 || event.target.closest(".library-sleeve-back, .library-carousel-action-group")) return;
+    if (notesOpen || event.target.closest(".library-sleeve-back, .library-carousel-action-group")) return;
     pointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
   }
 
@@ -2807,7 +2807,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
     <section className="library-screen view-stack" aria-label="OPAL library">
       <h1 className="library-accessible-title">Library</h1>
       <div className="carousel-wrap">
-        {count > 1 && <button type="button" className="carousel-control carousel-control-left" onClick={() => step(-1)} aria-label="Previous project" disabled={notesOpen}><CaretLeft size={22} /></button>}
+        {<button type="button" className="carousel-control carousel-control-left" onClick={() => step(-1)} aria-label="Previous project" disabled={notesOpen}><CaretLeft size={22} /></button>}
         <div
           ref={orbitRef}
           className="sleeve-orbit"
@@ -2819,6 +2819,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
             if (notesOpen || event.target.closest(".library-sleeve-back, .library-carousel-action-group")) return;
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             event.preventDefault();
+            event.stopPropagation();
             event.currentTarget.focus({ preventScroll: true });
             step(event.key === "ArrowLeft" ? -1 : 1);
           }}
@@ -2829,15 +2830,15 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
           onPointerCancel={(event) => finishPointer(event, true)}
           onLostPointerCapture={(event) => finishPointer(event, true)}
         >
-          {cards.map(({ project, offset, slot }) => {
+          {cards.map(({ project, offset, slot, key, create, mirror }) => {
+            if (!project) return <CarouselEmptySleeve key={key} offset={offset} buffered={Math.abs(offset) > visibleRadius} create={create} disabled={notesOpen || listenOpen} onCreateProject={onCreateProject} />;
             const buffered = Math.abs(offset) > visibleRadius;
-            const mirror = count % 2 === 0 && offset === -count / 2;
             const isSelected = offset === 0;
             const flipped = isSelected && previewOpen;
             const cardKey = `carousel:${slot}:${project.id}`;
             return (
               <div
-                key={slot}
+                key={key}
                 className={`sleeve${isSelected ? " is-selected" : ""}${buffered ? " is-buffered" : ""}`}
                 data-offset={offset}
                 data-flipped={flipped}
@@ -2861,7 +2862,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                     <div className="sleeve-meta">
                       <strong>{project.title}</strong>
                       <div className="library-sleeve-detail">
-                        <small>{(isSelected && project.tracks[0]?.title) || `${project.count} ${project.count === 1 ? "track" : "tracks"}`}</small>
+                        <small>{`${project.count} ${project.count === 1 ? "track" : "tracks"}`}</small>
                       </div>
                       {isSelected && <div className="library-carousel-action-group" role="group" aria-label="Project actions" data-window-drag-ignore onPointerDown={stopActionGesture} onMouseDown={stopActionGesture} onClick={stopActionGesture}>
                         <button className="library-sleeve-track-toggle sleeve-secondary sleeve-notes-action" type="button" aria-label="Notes" aria-haspopup="dialog" aria-expanded={notesOpen} onClick={(event) => {
@@ -2926,13 +2927,13 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
             );
           })}
         </div>
-        {count > 1 && <button type="button" className="carousel-control carousel-control-right" onClick={() => step(1)} aria-label="Next project" disabled={notesOpen}><CaretRight size={22} /></button>}
+        {<button type="button" className="carousel-control carousel-control-right" onClick={() => step(1)} aria-label="Next project" disabled={notesOpen}><CaretRight size={22} /></button>}
       </div>
       <div className="carousel-caption library-carousel-actions">
-        <button className="caption-open" type="button" aria-label={`Open ${selected.title} project`} onClick={() => onOpenProject(selected.id, trackMatches.get(selected.id)?.id ?? "")} disabled={notesOpen}>
+        {!emptySelected && <button className="caption-open" type="button" aria-label={`Open ${selected.title} project`} onClick={() => onOpenProject(selected.id, trackMatches.get(selected.id)?.id ?? "")} disabled={notesOpen}>
           <span>{selected.description?.trim() || `${selected.count} ${selected.count === 1 ? "track" : "tracks"} · ${selected.duration}`}</span>
           <ArrowUpRight size={16} />
-        </button>
+        </button>}
       </div>
     </section>
   );
