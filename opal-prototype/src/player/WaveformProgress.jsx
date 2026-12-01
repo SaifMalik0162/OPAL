@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useWaveform } from "./useWaveform.js";
+import { WaveformLayer } from "./WaveformLayer.jsx";
 import { groupMomentMarkers } from "./moment-markers.js";
 
 function defaultFormatTime(durationMs) {
@@ -19,7 +20,6 @@ export function WaveformProgress({ id, track, progress, durationMs, showWaveform
   const [width, setWidth] = useState(0);
   const { bars, status: analysisState } = useWaveform(track, showWaveform);
   const safeProgress = Math.max(0, Math.min(100, Number(progress) || 0));
-  const renderBars = (layer) => bars.map((height, index) => <span key={`${layer}-${index}`} style={{ height: `${height}%` }} />);
   const waveformReady = showWaveform && analysisState === "ready";
   const momentGroups = groupCrowdedMoments
     ? groupMomentMarkers(moments, durationMs, width)
@@ -51,8 +51,8 @@ export function WaveformProgress({ id, track, progress, durationMs, showWaveform
     onCreateMoment(position * durationMs, waveformRef.current?.querySelector(".waveform-input"));
   }} ref={waveformRef}>
     {waveformReady && <>
-      <div className="waveform-layer waveform-layer-muted" aria-hidden="true">{renderBars("muted")}</div>
-      <div className="waveform-layer waveform-layer-active" aria-hidden="true">{renderBars("active")}</div>
+      <WaveformLayer bars={bars} />
+      <WaveformLayer bars={bars} active />
     </>}
     {showWaveform && !waveformReady && <span className={`waveform-analysis is-${analysisState}`} role="status">{analysisState === "loading" ? "Analyzing waveform" : "Waveform unavailable"}</span>}
     <span className="waveform-cursor" aria-hidden="true" />
