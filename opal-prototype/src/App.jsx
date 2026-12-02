@@ -4071,11 +4071,6 @@ function ProfilePopover({ nativeAvailable, storageInfo, storageError, importProg
         <h2>Settings</h2>
         <button type="button" className="popover-close" onClick={onClose} aria-label="Close settings"><X size={15} /></button>
       </div>
-      <div className="popover-actions">
-        <button type="button" className="settings-appearance-action" onClick={onAppearance}>
-          <ImageSquare size={15} />Appearance<span>Theme and background</span>
-        </button>
-      </div>
       <div className="storage-card">
         <div className="storage-card-heading"><Database size={16} /><span>Library storage</span><strong>{storageInfo ? formatBytes(storageInfo.totalBytes) : "—"}</strong></div>
         {storageError ? (
@@ -4087,17 +4082,26 @@ function ProfilePopover({ nativeAvailable, storageInfo, storageError, importProg
           </>
         )}
       </div>
+      <button type="button" className="settings-appearance-action" onClick={onAppearance}>
+        <span className="settings-appearance-icon"><ImageSquare size={17} /></span>
+        <span className="settings-appearance-copy"><strong>Appearance</strong><small>Themes & background</small></span>
+        <CaretRight className="settings-appearance-chevron" size={15} />
+      </button>
       <div className="popover-actions">
         <button type="button" className="settings-update-action" onClick={updateAvailable ? onOpenUpdates : onCheckUpdates} disabled={!nativeAvailable || updateStatus === "checking"}>
           <CloudCheck size={15} />{updateStatus === "checking" ? "Checking for updates…" : updateAvailable ? "Update available" : "Check for updates"}
         </button>
-        {onPreviewWhatsNew && <button type="button" onClick={onPreviewWhatsNew}><Sparkle size={15} />{IS_DEVELOPMENT_BUILD ? `Preview ${WHATS_NEW_RELEASE.label} card` : `What’s new in ${WHATS_NEW_RELEASE.label}`}</button>}
-        {onPreviewUpdateBanner && <button type="button" onClick={onPreviewUpdateBanner}><CloudCheck size={15} />Preview update banner</button>}
+      </div>
+      <div className="popover-actions settings-library-actions">
         <button type="button" onClick={onRevealFolder} disabled={!nativeAvailable} title={nativeAvailable ? "Reveal the OPAL library folder" : nativeHint}><FolderOpen size={15} />Reveal library folder</button>
         <button type="button" onClick={onExportBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Export a complete OPAL backup" : nativeHint}><Export size={15} />Export library backup</button>
         <button type="button" onClick={onRestoreBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Restore a complete OPAL backup" : nativeHint}><ArrowSquareOut size={15} />Restore backup</button>
         <button type="button" onClick={onReplayWelcome}><Play size={15} />Replay welcome</button>
       </div>
+      {(onPreviewWhatsNew || onPreviewUpdateBanner) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
+        {onPreviewWhatsNew && <button type="button" onClick={onPreviewWhatsNew}><Sparkle size={15} />{IS_DEVELOPMENT_BUILD ? `Preview ${WHATS_NEW_RELEASE.label} card` : `What’s new in ${WHATS_NEW_RELEASE.label}`}</button>}
+        {onPreviewUpdateBanner && <button type="button" onClick={onPreviewUpdateBanner}><CloudCheck size={15} />Preview update banner</button>}
+      </div></details>}
       {importProgress?.status === "processing" && <div className="profile-import-status"><CircleNotch size={14} className="spin" />Importing {importProgress.current ?? 0}/{importProgress.total ?? 0}</div>}
       <div className="popover-footer">
         <span>{APP_VERSION}</span>
@@ -4338,23 +4342,22 @@ function DiagnosticsDialog({ diagnostics, notice, onCopy, onExport, onClose }) {
   const report = serializeDiagnosticsReport(diagnostics);
   return <DialogFrame titleId="diagnostics-title" onClose={onClose} className="info-dialog diagnostics-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close diagnostics"><X size={18} /></button>
-    <span className="eyebrow">OPAL {diagnostics?.appVersion ?? APP_VERSION}</span>
-    <h2 id="diagnostics-title">Diagnostics</h2>
-    <p className="dialog-subtitle">Review this local report before sharing it. It excludes music, note text, credentials, and full file paths.</p>
+    <div className="diagnostics-title-row"><h2 id="diagnostics-title">Diagnostics</h2><span>OPAL {diagnostics?.appVersion ?? APP_VERSION}</span></div>
+    <p className="dialog-subtitle">A local snapshot of your app and library.</p>
     <dl className="info-list diagnostics-facts">
       <div><dt>Build</dt><dd>{diagnostics?.buildCommit ?? "Unavailable"}</dd></div>
-      <div><dt>Target</dt><dd>{diagnostics ? `${diagnostics.platform} · ${diagnostics.architecture}` : "Unavailable"}</dd></div>
-      <div><dt>Database schema</dt><dd>{diagnostics?.databaseVersion ?? "Unavailable"} / {diagnostics?.schemaVersion ?? "Unavailable"}</dd></div>
+      <div><dt>Platform</dt><dd>{diagnostics ? `${diagnostics.platform} · ${diagnostics.architecture}` : "Unavailable"}</dd></div>
+      <div><dt>Database</dt><dd>{diagnostics?.databaseVersion ?? "Unavailable"}<small>schema {diagnostics?.schemaVersion ?? "—"}</small></dd></div>
       <div><dt>Integrity</dt><dd>{diagnostics?.integrity ?? "Unavailable"}</dd></div>
       <div><dt>Recent errors</dt><dd>{diagnostics?.recentErrors?.length ?? 0}</dd></div>
     </dl>
-    <pre className="diagnostics-report" aria-label="Diagnostics report preview">{report}</pre>
+    <details className="diagnostics-report-disclosure"><summary>Inspect report <CaretDown size={13} /></summary><pre className="diagnostics-report" aria-label="Diagnostics report preview">{report}</pre></details>
+    <p className="diagnostics-privacy"><ShieldCheck size={13} />Excludes music, notes, credentials and full paths.</p>
     <div className="diagnostics-actions">
       <button className="button button-ghost" type="button" onClick={onCopy}><Copy size={15} />Copy report</button>
       <button className="button button-primary" type="button" onClick={onExport}><Export size={15} />Export JSON</button>
     </div>
-    <p className="diagnostics-notice" role="status" aria-live="polite">{notice || "Sharing is always your choice. Inspect the report before sending it."}</p>
-    <button className="button button-ghost modal-cta" type="button" onClick={onClose}>Done</button>
+    <p className="diagnostics-notice" role="status" aria-live="polite">{notice}</p>
   </DialogFrame>;
 }
 

@@ -649,37 +649,6 @@
   cursor: progress;
 }
 
-.settings-appearance-action {
-  display: grid !important;
-  grid-template-columns: 20px 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 9px !important;
-  row-gap: 3px !important;
-  padding: 10px !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 12px !important;
-  background: color-mix(in srgb, var(--text-overlay-ink) 5%, transparent) !important;
-  color: var(--ivory) !important;
-  text-align: left;
-}
-
-.settings-appearance-action svg {
-  grid-row: 1 / span 2;
-  align-self: center;
-  color: var(--lavender) !important;
-}
-
-.settings-appearance-action span {
-  grid-column: 2;
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.settings-appearance-action:hover {
-  border-color: var(--accent-outline) !important;
-  background: var(--accent-wash) !important;
-}
-
 @supports not ((backdrop-filter: blur(18px))) {
   .appearance-dialog,
   .profile-popover,
