@@ -2,6 +2,11 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OPAL Development",
   "identifier": "com.opal.library.development",
+  "bundle": {
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  },
   "app": {
     "security": {
       "assetProtocol": {

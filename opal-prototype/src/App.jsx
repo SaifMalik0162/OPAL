@@ -1117,7 +1117,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           openProviderUrl(track.source.canonicalUrl);
           throw new Error("Apple Music playback is available in the OPAL macOS app on macOS 14 or later.");
         }
-        return invoke("appleMusicStop").then(() => invoke(autoplay ? "appleMusicPlaySong" : "appleMusicPrepareSong", { catalogId: track.source.catalogId }));
+        return invoke("appleMusicStop").then(() => {
+          if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+          return invoke(autoplay ? "appleMusicPlaySong" : "appleMusicPrepareSong", { catalogId: track.source.catalogId });
+        });
       }).then(() => {
         if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
         let polling = false;
@@ -1594,7 +1597,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       return;
     }
     const audio = audioRef.current;
-    const isCurrent = playingProjectId === displayProject.id && playingTrackId === displayTrack.id;
+    const isCurrent = playingProjectId === displayProject.id && playingTrackId === displayTrack.id
+      && playbackRef.current.projectId === displayProject.id && playbackRef.current.trackId === displayTrack.id;
     if (!isCurrent || playbackState === "ended" || playbackState === "error") {
       startPlayback(displayProject, displayTrack, displayTrackIndex >= 0 ? displayTrackIndex : 0);
       return;

@@ -65,6 +65,7 @@ private final class MusicKitService {
     private var selectedSong: Song?
     private var pollTimer: Timer?
     private var playbackGeneration: UInt64 = 0
+    private var preparingPlayback = false
     private var lastObservedPlayback = "stopped"
     private var catalogSearchGeneration: Int64 = 0
     private var collectionGeneration: Int64 = 0
@@ -254,11 +255,13 @@ private final class MusicKitService {
     func playSong(id: String) {
         playbackGeneration &+= 1
         let generation = playbackGeneration
+        preparingPlayback = true
         lastObservedPlayback = "stopped"
         snapshotStore.update {
             $0.playback = "loading"
             $0.currentSongId = id
             $0.positionMs = 0
+            $0.durationMs = 0
             $0.error = nil
         }
         Task {
@@ -272,13 +275,14 @@ private final class MusicKitService {
                 let song = try await fetchSong(id: id)
                 guard generation == playbackGeneration else { return }
                 selectedSong = song
-                player.queue = ApplicationMusicPlayer.Queue(for: [song])
-                try await player.play()
+                try await startPlayback(song: song, generation: generation)
                 guard generation == playbackGeneration else { return }
+                preparingPlayback = false
                 snapshotStore.update { $0.error = nil }
                 refreshSnapshot()
             } catch {
                 guard generation == playbackGeneration else { return }
+                preparingPlayback = false
                 snapshotStore.update { $0.error = error.localizedDescription }
                 refreshSnapshot()
             }
@@ -288,11 +292,13 @@ private final class MusicKitService {
     func prepareSong(id: String) {
         playbackGeneration &+= 1
         let generation = playbackGeneration
+        preparingPlayback = true
         lastObservedPlayback = "stopped"
         snapshotStore.update {
             $0.playback = "loading"
             $0.currentSongId = id
             $0.positionMs = 0
+            $0.durationMs = 0
             $0.error = nil
         }
         Task {
@@ -305,29 +311,40 @@ private final class MusicKitService {
                 guard generation == playbackGeneration else { return }
                 selectedSong = song
                 player.queue = ApplicationMusicPlayer.Queue(for: [song])
+                try await player.prepareToPlay()
+                guard generation == playbackGeneration else { return }
                 player.pause()
+                preparingPlayback = false
                 snapshotStore.update { $0.playback = "paused"; $0.error = nil }
                 refreshSnapshot()
             } catch {
                 guard generation == playbackGeneration else { return }
+                preparingPlayback = false
                 snapshotStore.update { $0.playback = "stopped"; $0.error = error.localizedDescription }
             }
         }
     }
 
     func pause() {
+        playbackGeneration &+= 1
+        preparingPlayback = false
         player.pause()
         refreshSnapshot()
     }
 
     func resume() {
+        guard !preparingPlayback else { return }
+        let generation = playbackGeneration
         Task {
             do {
                 try await ensureAuthorized()
+                guard generation == playbackGeneration else { return }
                 try await player.play()
+                guard generation == playbackGeneration else { return }
                 snapshotStore.update { $0.error = nil }
                 refreshSnapshot()
             } catch {
+                guard generation == playbackGeneration else { return }
                 snapshotStore.update { $0.error = error.localizedDescription }
                 refreshSnapshot()
             }
@@ -341,6 +358,7 @@ private final class MusicKitService {
 
     func stop() {
         playbackGeneration &+= 1
+        preparingPlayback = false
         player.stop()
         selectedSong = nil
         lastObservedPlayback = "stopped"
@@ -351,6 +369,26 @@ private final class MusicKitService {
             $0.error = nil
         }
         refreshSnapshot()
+    }
+
+    private func startPlayback(song: Song, generation: UInt64) async throws {
+        // MusicKit can fail while warming up. Rebuild and retry the queue once,
+        // keeping authorization, subscription and catalog failures outside this retry.
+        for attempt in 0..<2 {
+            guard generation == playbackGeneration else { return }
+            do {
+                player.stop()
+                player.queue = ApplicationMusicPlayer.Queue(for: [song])
+                try await player.prepareToPlay()
+                guard generation == playbackGeneration else { return }
+                try await player.play()
+                return
+            } catch {
+                guard generation == playbackGeneration else { return }
+                if attempt == 1 { throw error }
+                try await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
     }
 
     private func ensureAuthorized() async throws {
@@ -410,6 +448,9 @@ private final class MusicKitService {
     }
 
     private func refreshSnapshot() {
+        // Keep startup/retry visible as loading, rather than reporting a stale
+        // paused/ended state from the previous queue while MusicKit buffers.
+        if preparingPlayback { return }
         var playback: String
         switch player.state.playbackStatus {
         case .playing:
