@@ -3132,7 +3132,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                       disabled={buffered}
                       aria-label={`Open ${project.title} project`}
                       onClick={(event) => openCard(project, offset, event)}
-                    ><span className="sleeve-image-wrap"><img data-listen-artwork-project-id={project.id} src={project.artwork} alt="" draggable="false" /><ProviderBadges project={project} /></span></button>
+                    ><span className="sleeve-image-wrap"><img data-listen-artwork-project-id={project.id} src={project.artwork} alt="" draggable="false" /></span></button>
                     <div className="sleeve-meta">
                       <strong>{project.title}</strong>
                       <div className="library-sleeve-detail">
