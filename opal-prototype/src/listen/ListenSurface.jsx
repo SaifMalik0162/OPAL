@@ -103,6 +103,7 @@ export function ListenSurface({
   queueIndex,
   volume,
   muted,
+  volumeUnavailableMessage = "",
   shuffleEnabled,
   repeatMode,
   utility,
@@ -510,7 +511,7 @@ export function ListenSurface({
         </div>}
         {!isPreview && playbackError && <p className="listen-playback-error" role="alert">{playbackError}</p>}
         {!nativeAvailable && <p className="listen-playback-hint" role="status">Open the native OPAL app to play local audio.</p>}
-        {nativeAvailable && !track.managedFilePath && <p className="listen-playback-hint" role="status">Audio file unavailable. Restore the track file, then try again.</p>}
+        {nativeAvailable && track.source?.kind === "local" && !track.managedFilePath && <p className="listen-playback-hint" role="status">Audio file unavailable. Restore the track file, then try again.</p>}
       </> : <div className="listen-empty-state">
         <h1 id="listen-track-title">This track is unavailable</h1>
         <p>Choose another track from the library, then open Listen again.</p>
@@ -547,7 +548,7 @@ export function ListenSurface({
             track={track}
             progress={progress}
             durationMs={displayDurationMs}
-            showWaveform={true}
+            showWaveform={track.source?.kind === "local"}
             moments={track.moments ?? []}
             selectedMomentId={momentReaderTarget?.trackId === track.id ? momentReaderTarget.momentId : undefined}
             groupCrowdedMoments
@@ -601,6 +602,7 @@ export function ListenSurface({
               onChange={onVolumeChange}
               onToggleMute={onToggleMute}
               onClose={closeUtility}
+              unavailableMessage={volumeUnavailableMessage}
             />}
           </div>
           <button

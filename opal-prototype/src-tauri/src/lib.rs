@@ -26,13 +26,14 @@ use tauri_plugin_log::RotationStrategy;
 use uuid::Uuid;
 
 mod appearance;
+mod project_transfer;
 #[cfg(debug_assertions)]
 mod dev_fixtures;
 #[cfg(debug_assertions)]
 pub use dev_fixtures::generate_fixture_libraries;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const DATABASE_VERSION: i64 = 9;
+const DATABASE_VERSION: i64 = 10;
 const BUILD_COMMIT: &str = match option_env!("OPAL_BUILD_COMMIT") {
     Some(commit) => commit,
     None => "unknown",
@@ -101,6 +102,7 @@ struct TrackDto {
     duration_ms: i64,
     duration: String,
     format: String,
+    source: TrackSource,
     managed_file_ref: String,
     managed_file_path: Option<String>,
     group_created_at: i64,
@@ -110,6 +112,77 @@ struct TrackDto {
     original_file_name: Option<String>,
     note: Option<NoteDto>,
     moments: Vec<MomentDto>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum TrackSource {
+    Local,
+    AppleMusic {
+        catalog_id: String,
+        storefront: String,
+        canonical_url: String,
+        artist_name: String,
+        artwork_url: Option<String>,
+    },
+    SpotifyLink {
+        track_id: String,
+        canonical_url: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppleMusicTrackInput {
+    project_id: String,
+    catalog_id: String,
+    storefront: String,
+    canonical_url: String,
+    title: String,
+    artist_name: String,
+    duration_ms: i64,
+    artwork_url: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppleMusicBatchImportResult {
+    project: ProjectDto,
+    added_count: usize,
+    duplicate_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpotifyTrackInput {
+    project_id: String,
+    track_id: String,
+    canonical_url: String,
+    title: String,
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn opal_music_available() -> i32;
+    fn opal_music_request_authorization();
+    fn opal_music_resolve_song(catalog_id: *const std::ffi::c_char);
+    fn opal_music_search_catalog(term: *const std::ffi::c_char, offset: i32, request_id: i64);
+    fn opal_music_resolve_collection(
+        kind: *const std::ffi::c_char,
+        catalog_id: *const std::ffi::c_char,
+        storefront: *const std::ffi::c_char,
+        is_library: i32,
+        request_id: i64,
+    );
+    fn opal_music_load_collection_next(request_id: i64);
+    fn opal_music_prepare_song(catalog_id: *const std::ffi::c_char);
+    fn opal_music_play_song(catalog_id: *const std::ffi::c_char);
+    fn opal_music_pause();
+    fn opal_music_resume();
+    fn opal_music_seek(position_ms: i64);
+    fn opal_music_stop();
+    fn opal_music_status_json() -> *mut std::ffi::c_char;
+    fn opal_music_free_string(value: *mut std::ffi::c_char);
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -938,6 +1011,29 @@ fn initialise_database(path: &Path) -> Result<(), String> {
     transaction
         .commit()
         .map_err(|error| format!("Could not commit OPAL filename migration: {error}"))?;
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| format!("Could not begin OPAL track source migration: {error}"))?;
+    let version: i64 = transaction
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| format!("Could not read OPAL track source schema version: {error}"))?;
+    if version == 9 {
+        transaction
+            .execute_batch(
+                "ALTER TABLE tracks ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'local' CHECK (source_kind IN ('local', 'appleMusic', 'spotifyLink'));
+                 ALTER TABLE tracks ADD COLUMN provider_track_id TEXT;
+                 ALTER TABLE tracks ADD COLUMN provider_url TEXT;
+                 ALTER TABLE tracks ADD COLUMN provider_storefront TEXT;
+                 ALTER TABLE tracks ADD COLUMN provider_artist_name TEXT;
+                 ALTER TABLE tracks ADD COLUMN provider_artwork_url TEXT;
+                 CREATE UNIQUE INDEX tracks_provider_identity ON tracks(project_id, source_kind, provider_track_id) WHERE source_kind <> 'local' AND provider_track_id IS NOT NULL;
+                 PRAGMA user_version = 10;",
+            )
+            .map_err(|error| format!("Could not migrate OPAL track sources: {error}"))?;
+    }
+    transaction
+        .commit()
+        .map_err(|error| format!("Could not commit OPAL track source migration: {error}"))?;
     database_integrity(&connection)?;
     Ok(())
 }
@@ -1227,6 +1323,21 @@ fn track_from_row(row: &rusqlite::Row<'_>, roots: &StorageRoots) -> rusqlite::Re
     let duration_ms: i64 = row.get(10)?;
     let managed_file_ref: String = row.get(12)?;
     let managed_file_path = roots.root.join(&managed_file_ref);
+    let source_kind: String = row.get(18)?;
+    let source = match source_kind.as_str() {
+        "appleMusic" => TrackSource::AppleMusic {
+            catalog_id: row.get::<_, Option<String>>(19)?.unwrap_or_default(),
+            storefront: row.get::<_, Option<String>>(21)?.unwrap_or_default(),
+            canonical_url: row.get::<_, Option<String>>(20)?.unwrap_or_default(),
+            artist_name: row.get::<_, Option<String>>(22)?.unwrap_or_default(),
+            artwork_url: row.get(23)?,
+        },
+        "spotifyLink" => TrackSource::SpotifyLink {
+            track_id: row.get::<_, Option<String>>(19)?.unwrap_or_default(),
+            canonical_url: row.get::<_, Option<String>>(20)?.unwrap_or_default(),
+        },
+        _ => TrackSource::Local,
+    };
     Ok(TrackDto {
         id: row.get(0)?,
         project_id: row.get(1)?,
@@ -1241,6 +1352,7 @@ fn track_from_row(row: &rusqlite::Row<'_>, roots: &StorageRoots) -> rusqlite::Re
         duration_ms,
         duration: format_track_duration(duration_ms),
         format: row.get(11)?,
+        source,
         managed_file_ref,
         managed_file_path: managed_file_path
             .is_file()
@@ -1397,7 +1509,13 @@ fn load_project(
                  WHERE COALESCE(sibling.group_id, sibling.id) = COALESCE(t.group_id, t.id)) AS group_updated_at,
                 t.file_created_at,
                 t.file_modified_at,
-                t.original_file_name
+                t.original_file_name,
+                t.source_kind,
+                t.provider_track_id,
+                t.provider_url,
+                t.provider_storefront,
+                t.provider_artist_name,
+                t.provider_artwork_url
              FROM tracks t
              LEFT JOIN track_groups g ON g.id = t.group_id
              WHERE t.project_id = ?1
@@ -2091,6 +2209,27 @@ fn update_transition(
     load_project(&connection, &roots, &project_id)
 }
 
+fn capsule_local_group_id(
+    connection: &Connection,
+    project_id: &str,
+    track_id: &str,
+) -> Result<String, String> {
+    let track: Option<(String, String)> = connection
+        .query_row(
+            "SELECT COALESCE(group_id, id), source_kind FROM tracks WHERE id = ?1 AND project_id = ?2",
+            params![track_id, project_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|error| format!("Could not verify capsule version: {error}"))?;
+    let (group_id, source_kind) = track
+        .ok_or_else(|| "A selected version no longer exists in this project.".to_string())?;
+    if source_kind != "local" {
+        return Err("Capsules only include locally stored audio. Provider-linked tracks are omitted.".to_string());
+    }
+    Ok(group_id)
+}
+
 #[tauri::command(rename = "createCapsule", rename_all = "camelCase")]
 fn create_capsule(
     app: tauri::AppHandle,
@@ -2122,15 +2261,7 @@ fn create_capsule(
         .ok_or_else(|| "Project no longer exists.".to_string())?;
     let mut seen_groups = HashSet::new();
     for track_id in &track_ids {
-        let group_id: String = connection
-            .query_row(
-                "SELECT COALESCE(group_id, id) FROM tracks WHERE id = ?1 AND project_id = ?2",
-                params![track_id, project_id],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|error| format!("Could not verify capsule versions: {error}"))?
-            .ok_or_else(|| "A selected version no longer exists in this project.".to_string())?;
+        let group_id = capsule_local_group_id(&connection, &project_id, track_id)?;
         if !seen_groups.insert(group_id) {
             return Err("Choose only one version from each track for a capsule.".to_string());
         }
@@ -2422,6 +2553,9 @@ fn remove_managed_file_if_unreferenced(
     roots: &StorageRoots,
     managed_file_ref: &str,
 ) -> Result<(), String> {
+    if managed_file_ref.is_empty() {
+        return Ok(());
+    }
     let references: i64 = match connection.query_row(
         "SELECT COUNT(*) FROM tracks WHERE managed_file_ref = ?1",
         params![managed_file_ref],
@@ -2504,6 +2638,566 @@ impl ImportState {
 fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectDto>, String> {
     let roots = prepare_storage(&app)?;
     load_projects(&roots)
+}
+
+#[tauri::command(rename = "appleMusicStatus")]
+fn apple_music_status() -> serde_json::Value {
+    #[cfg(target_os = "macos")]
+    {
+        let available = unsafe { opal_music_available() != 0 };
+        let pointer = unsafe { opal_music_status_json() };
+        if pointer.is_null() {
+            return serde_json::json!({ "available": available });
+        }
+        let snapshot = unsafe { std::ffi::CStr::from_ptr(pointer) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { opal_music_free_string(pointer) };
+        let mut value = serde_json::from_str::<serde_json::Value>(&snapshot)
+            .unwrap_or_else(|_| serde_json::json!({}));
+        if let Some(object) = value.as_object_mut() {
+            object.insert("available".to_string(), serde_json::json!(available));
+        }
+        value
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        serde_json::json!({ "available": false })
+    }
+}
+
+#[tauri::command(rename = "appleMusicRequestAuthorization")]
+fn apple_music_request_authorization() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_request_authorization();
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+fn apple_music_catalog_id(value: &str) -> Result<std::ffi::CString, String> {
+    let catalog_id = value.trim();
+    if catalog_id.is_empty()
+        || catalog_id.len() > 32
+        || !catalog_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err("This Apple Music link doesn’t contain a valid song ID.".to_string());
+    }
+    std::ffi::CString::new(catalog_id)
+        .map_err(|_| "This Apple Music song ID is invalid.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicResolveSong", rename_all = "camelCase")]
+fn apple_music_resolve_song(catalog_id: String) -> Result<(), String> {
+    let catalog_id = apple_music_catalog_id(&catalog_id)?;
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_resolve_song(catalog_id.as_ptr());
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music song lookup is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicSearchCatalog", rename_all = "camelCase")]
+fn apple_music_search_catalog(term: String, offset: i32, request_id: i64) -> Result<(), String> {
+    let term = term.trim();
+    if term.is_empty() || term.chars().count() > 120 {
+        return Err("Enter a search term up to 120 characters.".to_string());
+    }
+    let term = std::ffi::CString::new(term)
+        .map_err(|_| "The Apple Music search term is invalid.".to_string())?;
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_search_catalog(term.as_ptr(), offset.max(0), request_id.max(1));
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music catalog search is available in the OPAL macOS app.".to_string())
+}
+
+fn apple_music_resource_id(value: &str) -> Result<std::ffi::CString, String> {
+    let id = value.trim();
+    if id.is_empty()
+        || id.len() > 128
+        || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    {
+        return Err("This Apple Music collection ID is invalid.".to_string());
+    }
+    std::ffi::CString::new(id).map_err(|_| "This Apple Music collection ID is invalid.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicResolveCollection", rename_all = "camelCase")]
+fn apple_music_resolve_collection(
+    kind: String,
+    catalog_id: String,
+    storefront: String,
+    is_library: bool,
+    request_id: i64,
+) -> Result<(), String> {
+    let kind = kind.trim();
+    if !matches!(kind, "album" | "playlist") {
+        return Err("Only Apple Music albums and playlists can be imported as collections.".to_string());
+    }
+    let storefront = storefront.trim().to_ascii_lowercase();
+    if storefront.len() != 2 || !storefront.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return Err("This Apple Music link has an invalid storefront.".to_string());
+    }
+    if is_library && kind != "playlist" {
+        return Err("Only personal Apple Music playlists can be imported from the library.".to_string());
+    }
+    let kind = std::ffi::CString::new(kind).expect("static collection kind");
+    let catalog_id = apple_music_resource_id(&catalog_id)?;
+    let storefront = std::ffi::CString::new(storefront).expect("storefront contains only ASCII letters");
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_resolve_collection(
+            kind.as_ptr(),
+            catalog_id.as_ptr(),
+            storefront.as_ptr(),
+            i32::from(is_library),
+            request_id.max(1),
+        );
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music collection import is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicLoadCollectionNext", rename_all = "camelCase")]
+fn apple_music_load_collection_next(request_id: i64) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_load_collection_next(request_id.max(1));
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music collection import is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicPlaySong", rename_all = "camelCase")]
+fn apple_music_play_song(catalog_id: String) -> Result<(), String> {
+    let catalog_id = apple_music_catalog_id(&catalog_id)?;
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_play_song(catalog_id.as_ptr());
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicPrepareSong", rename_all = "camelCase")]
+fn apple_music_prepare_song(catalog_id: String) -> Result<(), String> {
+    let catalog_id = apple_music_catalog_id(&catalog_id)?;
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_prepare_song(catalog_id.as_ptr());
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicPause")]
+fn apple_music_pause() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_pause();
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicResume")]
+fn apple_music_resume() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_resume();
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicSeek", rename_all = "camelCase")]
+fn apple_music_seek(position_ms: i64) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_seek(position_ms.max(0));
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+#[tauri::command(rename = "appleMusicStop")]
+fn apple_music_stop() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        opal_music_stop();
+        return Ok(());
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Apple Music playback is available in the OPAL macOS app.".to_string())
+}
+
+fn validate_apple_music_track(input: &AppleMusicTrackInput) -> Result<(), String> {
+    let storefront = input.storefront.trim();
+    let canonical_url = input.canonical_url.trim();
+    let url_host = canonical_url.strip_prefix("https://").and_then(|rest| rest.split('/').next()).unwrap_or_default();
+    if !url_host.eq_ignore_ascii_case("music.apple.com") {
+        return Err("Use a song link from music.apple.com.".to_string());
+    }
+    if storefront.len() != 2 || !storefront.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return Err("The Apple Music link has an invalid storefront.".to_string());
+    }
+    let catalog_id = input.catalog_id.trim();
+    apple_music_catalog_id(catalog_id)?;
+    let url_rest = canonical_url.strip_prefix("https://music.apple.com/").unwrap_or_default();
+    let path_and_query = url_rest.split('#').next().unwrap_or_default();
+    let mut parts = path_and_query.split('?');
+    let path = parts.next().unwrap_or_default();
+    let segments = path.split('/').filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    if !segments.first().is_some_and(|value| value.eq_ignore_ascii_case(storefront)) {
+        return Err("The Apple Music link storefront does not match the resolved song.".to_string());
+    }
+    let query_id = parts.next().unwrap_or_default().split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        (key == "i").then_some(value)
+    });
+    let song_path_id = segments.iter().position(|part| *part == "song").and_then(|index| segments.get(index + 2).copied());
+    if query_id != Some(catalog_id) && song_path_id != Some(catalog_id) {
+        return Err("The Apple Music link does not reference the resolved song.".to_string());
+    }
+    if input.title.trim().is_empty()
+        || input.artist_name.trim().is_empty()
+        || input.duration_ms <= 0
+        || input.duration_ms > 86_400_000
+    {
+        return Err("Apple Music didn’t return complete song details.".to_string());
+    }
+    if let Some(artwork_url) = input.artwork_url.as_deref() {
+        let host = artwork_url
+            .strip_prefix("https://")
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        if !host.ends_with(".mzstatic.com") {
+            return Err("Apple Music returned an unsupported artwork address.".to_string());
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command(rename = "addAppleMusicTrack", rename_all = "camelCase")]
+fn add_apple_music_track(
+    app: tauri::AppHandle,
+    input: AppleMusicTrackInput,
+) -> Result<ProjectDto, String> {
+    validate_apple_music_track(&input)?;
+    let _operation = lock_library_operation()?;
+    let roots = prepare_storage(&app)?;
+    let mut connection = open_database(&roots.db_path)?;
+    let project_exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+            params![input.project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not verify project: {error}"))?;
+    if !project_exists {
+        return Err("Project no longer exists.".to_string());
+    }
+    let existing: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM tracks WHERE project_id = ?1 AND source_kind = 'appleMusic' AND provider_track_id = ?2)",
+            params![input.project_id, input.catalog_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not check for an existing Apple Music track: {error}"))?;
+    if existing {
+        return load_project(&connection, &roots, &input.project_id);
+    }
+
+    let timestamp = now_ms();
+    let group_id = Uuid::new_v4().to_string();
+    let track_id = Uuid::new_v4().to_string();
+    let group_position: i64 = connection
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM track_groups WHERE project_id = ?1",
+            params![input.project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not choose an Apple Music track position: {error}"))?;
+    let track_position: i64 = connection
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM tracks WHERE project_id = ?1",
+            params![input.project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not choose an Apple Music track position: {error}"))?;
+    let transaction = connection
+        .transaction()
+        .map_err(|error| format!("Could not begin Apple Music track import: {error}"))?;
+    transaction
+        .execute(
+            "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![group_id, input.project_id, input.title.trim(), group_position, timestamp],
+        )
+        .map_err(|error| format!("Could not create the Apple Music track group: {error}"))?;
+    transaction
+        .execute(
+            "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url, provider_storefront, provider_artist_name, provider_artwork_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'Original', 0, 1, ?6, 'APPLE MUSIC', '', '', ?7, 'appleMusic', ?8, ?9, ?10, ?11, ?12)",
+            params![
+                track_id,
+                input.project_id,
+                group_id,
+                input.title.trim(),
+                track_position,
+                input.duration_ms,
+                timestamp,
+                input.catalog_id,
+                input.canonical_url,
+                input.storefront.to_lowercase(),
+                input.artist_name.trim(),
+                input.artwork_url
+            ],
+        )
+        .map_err(|error| format!("Could not save the Apple Music track: {error}"))?;
+    transaction
+        .execute(
+            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+            params![timestamp, input.project_id],
+        )
+        .map_err(|error| format!("Could not update the project: {error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("Could not finish Apple Music track import: {error}"))?;
+    load_project(&connection, &roots, &input.project_id)
+}
+
+#[tauri::command(rename = "addAppleMusicTracks", rename_all = "camelCase")]
+fn add_apple_music_tracks(
+    app: tauri::AppHandle,
+    project_id: String,
+    songs: Vec<AppleMusicTrackInput>,
+) -> Result<AppleMusicBatchImportResult, String> {
+    if songs.is_empty() || songs.len() > 2_000 {
+        return Err("Select between 1 and 2,000 Apple Music songs.".to_string());
+    }
+    for song in &songs {
+        if song.project_id != project_id {
+            return Err("The collection selection changed projects. Reopen it and try again.".to_string());
+        }
+        validate_apple_music_track(song)?;
+    }
+    let _operation = lock_library_operation()?;
+    let roots = prepare_storage(&app)?;
+    let mut connection = open_database(&roots.db_path)?;
+    let project_exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+            params![project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not verify project: {error}"))?;
+    if !project_exists {
+        return Err("Project no longer exists.".to_string());
+    }
+
+    let transaction = connection
+        .transaction()
+        .map_err(|error| format!("Could not begin Apple Music collection import: {error}"))?;
+    let timestamp = now_ms();
+    let mut group_position: i64 = transaction
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM track_groups WHERE project_id = ?1",
+            params![project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not choose an Apple Music group position: {error}"))?;
+    let mut track_position: i64 = transaction
+        .query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM tracks WHERE project_id = ?1",
+            params![project_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("Could not choose an Apple Music track position: {error}"))?;
+    let mut seen = HashSet::new();
+    let mut added_count = 0;
+    let mut duplicate_count = 0;
+    for song in songs {
+        if !seen.insert(song.catalog_id.clone()) {
+            duplicate_count += 1;
+            continue;
+        }
+        let existing: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM tracks WHERE project_id = ?1 AND source_kind = 'appleMusic' AND provider_track_id = ?2)",
+                params![project_id, song.catalog_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Could not check for an existing Apple Music track: {error}"))?;
+        if existing {
+            duplicate_count += 1;
+            continue;
+        }
+
+        let group_id = Uuid::new_v4().to_string();
+        let track_id = Uuid::new_v4().to_string();
+        transaction
+            .execute(
+                "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![group_id, project_id, song.title.trim(), group_position, timestamp],
+            )
+            .map_err(|error| format!("Could not create an Apple Music track group: {error}"))?;
+        transaction
+            .execute(
+                "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url, provider_storefront, provider_artist_name, provider_artwork_url)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'Original', 0, 1, ?6, 'APPLE MUSIC', '', '', ?7, 'appleMusic', ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    track_id,
+                    project_id,
+                    group_id,
+                    song.title.trim(),
+                    track_position,
+                    song.duration_ms,
+                    timestamp,
+                    song.catalog_id,
+                    song.canonical_url,
+                    song.storefront.to_lowercase(),
+                    song.artist_name.trim(),
+                    song.artwork_url
+                ],
+            )
+            .map_err(|error| format!("Could not save an Apple Music track: {error}"))?;
+        group_position += 1;
+        track_position += 1;
+        added_count += 1;
+    }
+    if added_count > 0 {
+        transaction
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![timestamp, project_id],
+            )
+            .map_err(|error| format!("Could not update the project: {error}"))?;
+    }
+    transaction
+        .commit()
+        .map_err(|error| format!("Could not finish Apple Music collection import: {error}"))?;
+    let project = load_project(&connection, &roots, &project_id)?;
+    Ok(AppleMusicBatchImportResult {
+        project,
+        added_count,
+        duplicate_count,
+    })
+}
+
+fn validate_spotify_track(input: &SpotifyTrackInput) -> Result<(), String> {
+    let url = input.canonical_url.trim();
+    let authority_and_path = url.strip_prefix("https://").unwrap_or_default();
+    let host = authority_and_path.split(['/', '?', '#']).next().unwrap_or_default();
+    let path = authority_and_path
+        .split_once('/')
+        .map(|(_, path)| path.split(['?', '#']).next().unwrap_or_default())
+        .unwrap_or_default();
+    let path_parts = path.split('/').filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let matches_track_identity = (host == "open.spotify.com" && path_parts.len() == 2 && path_parts[0] == "track" && path_parts[1] == input.track_id)
+        || (host == "spotify.link" && path_parts.len() == 1 && input.track_id == format!("short:{}", path_parts[0]));
+    if !matches_track_identity || !matches!(host, "open.spotify.com" | "spotify.link") {
+        return Err("Use a Spotify song link from open.spotify.com or spotify.link.".to_string());
+    }
+    if input.track_id.trim().is_empty() || input.track_id.len() > 128 || input.track_id.bytes().any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control()) {
+        return Err("This Spotify link has an invalid track reference.".to_string());
+    }
+    if input.title.trim().is_empty() || input.title.trim().len() > 160 {
+        return Err("Enter a short title for this Spotify link.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command(rename = "addSpotifyLinkTrack", rename_all = "camelCase")]
+fn add_spotify_link_track(app: tauri::AppHandle, input: SpotifyTrackInput) -> Result<ProjectDto, String> {
+    validate_spotify_track(&input)?;
+    let _operation = lock_library_operation()?;
+    let roots = prepare_storage(&app)?;
+    let mut connection = open_database(&roots.db_path)?;
+    let project_exists: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)", params![input.project_id], |row| row.get(0),
+    ).map_err(|error| format!("Could not verify project: {error}"))?;
+    if !project_exists { return Err("Project no longer exists.".to_string()); }
+    let existing: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tracks WHERE project_id = ?1 AND source_kind = 'spotifyLink' AND provider_track_id = ?2)",
+        params![input.project_id, input.track_id], |row| row.get(0),
+    ).map_err(|error| format!("Could not check for an existing Spotify link: {error}"))?;
+    if existing { return load_project(&connection, &roots, &input.project_id); }
+    let timestamp = now_ms();
+    let group_id = Uuid::new_v4().to_string();
+    let track_id = Uuid::new_v4().to_string();
+    let group_position: i64 = connection.query_row(
+        "SELECT COALESCE(MAX(position), -1) + 1 FROM track_groups WHERE project_id = ?1", params![input.project_id], |row| row.get(0),
+    ).map_err(|error| format!("Could not choose a Spotify track position: {error}"))?;
+    let track_position: i64 = connection.query_row(
+        "SELECT COALESCE(MAX(position), -1) + 1 FROM tracks WHERE project_id = ?1", params![input.project_id], |row| row.get(0),
+    ).map_err(|error| format!("Could not choose a Spotify track position: {error}"))?;
+    let transaction = connection.transaction().map_err(|error| format!("Could not begin Spotify track import: {error}"))?;
+    transaction.execute(
+        "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![group_id, input.project_id, input.title.trim(), group_position, timestamp],
+    ).map_err(|error| format!("Could not create the Spotify track group: {error}"))?;
+    transaction.execute(
+        "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'Original', 0, 1, 0, 'SPOTIFY LINK', '', '', ?6, 'spotifyLink', ?7, ?8)",
+        params![track_id, input.project_id, group_id, input.title.trim(), track_position, timestamp, input.track_id, input.canonical_url],
+    ).map_err(|error| format!("Could not save the Spotify track link: {error}"))?;
+    transaction.execute("UPDATE projects SET updated_at = ?1 WHERE id = ?2", params![timestamp, input.project_id])
+        .map_err(|error| format!("Could not update the project: {error}"))?;
+    transaction.commit().map_err(|error| format!("Could not finish Spotify link import: {error}"))?;
+    load_project(&connection, &roots, &input.project_id)
+}
+
+#[tauri::command(rename = "previewProjectPackage", rename_all = "camelCase")]
+fn preview_project_package(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<project_transfer::ProjectPackagePreview, String> {
+    let roots = prepare_storage(&app)?;
+    project_transfer::preview_project_package(&roots, &project_id)
+}
+
+#[tauri::command(rename = "exportProjectPackage", rename_all = "camelCase")]
+fn export_project_package(
+    app: tauri::AppHandle,
+    project_id: String,
+    destination: String,
+) -> Result<String, String> {
+    let _operation = lock_library_operation()?;
+    let roots = prepare_storage(&app)?;
+    project_transfer::export_project_package(&roots, &project_id, &destination)
+}
+
+#[tauri::command(rename = "previewMobileReview", rename_all = "camelCase")]
+fn preview_mobile_review(
+    app: tauri::AppHandle,
+    source_path: String,
+) -> Result<project_transfer::MobileReviewPreview, String> {
+    let roots = prepare_storage(&app)?;
+    project_transfer::preview_mobile_review(&roots, &source_path)
+}
+
+#[tauri::command(rename = "importMobileReview", rename_all = "camelCase")]
+fn import_mobile_review(
+    app: tauri::AppHandle,
+    source_path: String,
+) -> Result<project_transfer::MobileReviewPreview, String> {
+    let _operation = lock_library_operation()?;
+    let roots = prepare_storage(&app)?;
+    project_transfer::import_mobile_review(&roots, &source_path)
 }
 
 #[tauri::command(rename = "createProject", rename_all = "camelCase")]
@@ -3302,7 +3996,7 @@ fn delete_project(app: tauri::AppHandle, project_id: String) -> Result<(), Strin
     let artwork_ref = project_artwork_ref(&connection, &project_id)?
         .ok_or_else(|| "Project no longer exists.".to_string())?;
     let mut statement = connection
-        .prepare("SELECT managed_file_ref FROM tracks WHERE project_id = ?1")
+        .prepare("SELECT managed_file_ref FROM tracks WHERE project_id = ?1 AND managed_file_ref <> ''")
         .map_err(|error| format!("Could not collect managed files: {error}"))?;
     let managed_refs = statement
         .query_map(params![project_id], |row| row.get::<_, String>(0))
@@ -3828,6 +4522,7 @@ fn import_audio_files_inner(
             duration_ms: metadata.duration_ms,
             duration: format_track_duration(metadata.duration_ms),
             format: extension(&source).to_uppercase(),
+            source: TrackSource::Local,
             managed_file_ref: managed_file_ref.clone(),
             managed_file_path: Some(managed_path.to_string_lossy().into_owned()),
             group_created_at: now_ms(),
@@ -4103,7 +4798,7 @@ fn backup_asset_inventory(
 
     let mut referenced = HashSet::new();
     let mut statement = connection
-        .prepare("SELECT managed_file_ref FROM tracks")
+        .prepare("SELECT managed_file_ref FROM tracks WHERE managed_file_ref <> ''")
         .map_err(|error| format!("Could not validate managed audio references: {error}"))?;
     let references = statement
         .query_map([], |row| row.get::<_, String>(0))
@@ -4341,6 +5036,31 @@ fn reveal_managed_file(app: tauri::AppHandle, managed_file_ref: String) -> Resul
         return Err("This managed audio file is missing.".to_string());
     }
     reveal_in_file_manager(&path)
+}
+
+#[tauri::command(rename = "openProviderUrl", rename_all = "camelCase")]
+fn open_provider_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let host = trimmed
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#']).next())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if trimmed.len() > 2048
+        || trimmed.bytes().any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+        || !matches!(host.as_str(), "music.apple.com" | "open.spotify.com" | "spotify.link")
+    {
+        return Err("OPAL only opens Apple Music and Spotify links over HTTPS.".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(trimmed).spawn();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("explorer.exe").arg(trimmed).spawn();
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(trimmed).spawn();
+    result
+        .map(|_| ())
+        .map_err(|error| format!("Could not open the provider link: {error}"))
 }
 
 #[tauri::command(rename = "getAudioWaveform", rename_all = "camelCase")]
@@ -4955,6 +5675,25 @@ pub fn run() {
             appearance::remove_appearance_background,
             appearance::reconcile_appearance_backgrounds,
             list_projects,
+            apple_music_status,
+            apple_music_request_authorization,
+            apple_music_resolve_song,
+            apple_music_search_catalog,
+            apple_music_resolve_collection,
+            apple_music_load_collection_next,
+            apple_music_prepare_song,
+            apple_music_play_song,
+            apple_music_pause,
+            apple_music_resume,
+            apple_music_seek,
+            apple_music_stop,
+            add_apple_music_track,
+            add_apple_music_tracks,
+            add_spotify_link_track,
+            preview_project_package,
+            export_project_package,
+            preview_mobile_review,
+            import_mobile_review,
             create_project,
             update_project,
             update_track_title,
@@ -4983,6 +5722,7 @@ pub fn run() {
             get_storage_info,
             reveal_storage_folder,
             reveal_managed_file,
+            open_provider_url,
             get_track_file_info,
             get_audio_waveform,
             export_backup,
@@ -5328,8 +6068,122 @@ mod tests {
     }
 
     #[test]
+    fn provider_track_inputs_accept_only_supported_song_references() {
+        let apple = AppleMusicTrackInput {
+            project_id: "p".into(),
+            catalog_id: "1234567890".into(),
+            storefront: "us".into(),
+            canonical_url: "https://music.apple.com/us/album/example/123?i=1234567890".into(),
+            title: "Example song".into(),
+            artist_name: "Example artist".into(),
+            duration_ms: 180_000,
+            artwork_url: Some("https://is1-ssl.mzstatic.com/image.jpg".into()),
+        };
+        assert!(validate_apple_music_track(&apple).is_ok());
+
+        let mut invalid_apple = AppleMusicTrackInput {
+            canonical_url: "https://music.apple.com.attacker.example/us/album/example/123?i=1234567890".into(),
+            ..apple
+        };
+        assert!(validate_apple_music_track(&invalid_apple).is_err());
+        invalid_apple.canonical_url = "http://music.apple.com/us/song/example/1234567890".into();
+        assert!(validate_apple_music_track(&invalid_apple).is_err());
+
+        let spotify = SpotifyTrackInput {
+            project_id: "p".into(),
+            track_id: "1234567890abcdefghijklm".into(),
+            canonical_url: "https://open.spotify.com/track/1234567890abcdefghijklm".into(),
+            title: "Example song".into(),
+        };
+        assert!(validate_spotify_track(&spotify).is_ok());
+        let invalid_spotify = SpotifyTrackInput {
+            canonical_url: "https://open.spotify.com/album/1234567890abcdefghijklm".into(),
+            ..spotify
+        };
+        assert!(validate_spotify_track(&invalid_spotify).is_err());
+    }
+
+    #[test]
+    fn provider_identity_is_unique_per_project_and_reusable_across_projects() {
+        let directory = tempdir().expect("temporary provider library");
+        let database = directory.path().join("opal.sqlite");
+        initialise_database(&database).expect("current schema");
+        let connection = open_database(&database).expect("database");
+        connection.execute("INSERT INTO projects (id, title, created_at, updated_at) VALUES ('p', 'Project', 1, 1), ('q', 'Other project', 1, 1)", []).expect("projects");
+        connection.execute("INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES ('pg1', 'p', 'Song', 0, 1), ('pg2', 'p', 'Retry', 1, 1), ('qg1', 'q', 'Song', 0, 1)", []).expect("track groups");
+        let insert_provider_track = |track_id: &str, project_id: &str, group_id: &str, position: i64| {
+            connection.execute(
+                "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url)
+                 VALUES (?1, ?2, ?3, 'Song', ?4, 'Original', 0, 1, 180000, 'SPOTIFY LINK', '', '', 1, 'spotifyLink', 'spotify-id', 'https://open.spotify.com/track/spotify-id')",
+                params![track_id, project_id, group_id, position],
+            )
+        };
+        insert_provider_track("p-track", "p", "pg1", 0).expect("first project link");
+        assert!(insert_provider_track("p-retry", "p", "pg2", 1).is_err(), "provider identity cannot be duplicated within one project");
+        insert_provider_track("q-track", "q", "qg1", 0).expect("same provider identity is allowed in another project");
+        let count: i64 = connection.query_row("SELECT COUNT(*) FROM tracks WHERE source_kind = 'spotifyLink' AND provider_track_id = 'spotify-id'", [], |row| row.get(0)).expect("provider row count");
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn capsules_reject_provider_tracks_and_accept_local_audio() {
+        let directory = tempdir().expect("temporary provider library");
+        let roots = test_roots(directory.path());
+        seed_full_library(&roots);
+        let connection = open_database(&roots.db_path).expect("database");
+        connection.execute(
+            "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES ('provider-group', 'p', 'Streamed song', 9, 1)",
+            [],
+        ).expect("provider group");
+        connection.execute(
+            "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url)
+             VALUES ('provider-track', 'p', 'provider-group', 'Streamed song', 9, 'Original', 0, 1, 180000, 'APPLE MUSIC', '', '', 1, 'appleMusic', '1234567890', 'https://music.apple.com/us/song/example/1234567890')",
+            [],
+        ).expect("provider track");
+        let local_track_id: String = connection.query_row(
+            "SELECT id FROM tracks WHERE project_id = 'p' AND source_kind = 'local' ORDER BY position LIMIT 1",
+            [],
+            |row| row.get(0),
+        ).expect("local track id");
+
+        assert!(capsule_local_group_id(&connection, "p", &local_track_id).is_ok());
+        let error = capsule_local_group_id(&connection, "p", "provider-track").expect_err("providers are omitted from capsules");
+        assert!(error.contains("locally stored audio"));
+    }
+
+    #[test]
+    fn mixed_package_preview_counts_and_omits_provider_tracks() {
+        let directory = tempdir().expect("temporary provider library");
+        let roots = test_roots(directory.path());
+        seed_full_library(&roots);
+        let connection = open_database(&roots.db_path).expect("database");
+        connection.execute(
+            "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES ('g4', 'p', 'Reference', 2, 1)",
+            [],
+        ).expect("provider group");
+        connection.execute(
+            "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url)
+             VALUES ('spotify-track', 'p', 'g4', 'Reference', 3, 'Original', 0, 1, 0, 'SPOTIFY LINK', '', '', 1, 'spotifyLink', 'spotify-id', 'https://open.spotify.com/track/spotify-id')",
+            [],
+        ).expect("provider track");
+        drop(connection);
+
+        let preview = serde_json::to_value(project_transfer::preview_project_package(&roots, "p").expect("mixed preview")).expect("preview JSON");
+        assert_eq!(preview["songCount"].as_u64(), Some(2));
+        assert_eq!(preview["mixCount"].as_u64(), Some(3));
+        assert_eq!(preview["omittedTrackCount"].as_u64(), Some(1));
+        assert_eq!(preview["omittedTrackTitles"], serde_json::json!(["Reference"]));
+
+        let connection = open_database(&roots.db_path).expect("database");
+        connection.execute("UPDATE tracks SET source_kind = 'appleMusic', provider_track_id = id WHERE project_id = 'p'", []).expect("provider-only fixture");
+        drop(connection);
+        let error = project_transfer::preview_project_package(&roots, "p").expect_err("provider-only package is blocked");
+        assert!(error.contains("no local audio tracks"));
+    }
+
+    #[test]
     fn supported_migration_chains_keep_one_verified_pre_migration_backup() {
-        for source_version in 3..=8 {
+        for source_version in 3..=9 {
             let directory = tempdir().expect("temporary migration library");
             let database = if source_version == 3 {
                 seed_v3_library(directory.path())
@@ -5337,13 +6191,28 @@ mod tests {
                 let roots = test_roots(directory.path());
                 seed_full_library(&roots);
                 let connection = open_database(&roots.db_path).expect("fixture database");
-                connection
-                    .execute_batch("ALTER TABLE tracks DROP COLUMN original_file_name;")
-                    .expect("remove filename from pre-v9 fixture");
+                if source_version < 9 {
+                    connection
+                        .execute_batch("ALTER TABLE tracks DROP COLUMN original_file_name;")
+                        .expect("remove filename from pre-v9 fixture");
+                }
                 if source_version < 8 {
                     connection
                         .execute_batch("ALTER TABLE tracks DROP COLUMN file_created_at; ALTER TABLE tracks DROP COLUMN file_modified_at;")
                         .expect("remove file dates from pre-v8 fixture");
+                }
+                if source_version < 10 {
+                    connection
+                        .execute_batch(
+                            "DROP INDEX tracks_provider_identity;
+                             ALTER TABLE tracks DROP COLUMN provider_artwork_url;
+                             ALTER TABLE tracks DROP COLUMN provider_artist_name;
+                             ALTER TABLE tracks DROP COLUMN provider_storefront;
+                             ALTER TABLE tracks DROP COLUMN provider_url;
+                             ALTER TABLE tracks DROP COLUMN provider_track_id;
+                             ALTER TABLE tracks DROP COLUMN source_kind;",
+                        )
+                        .expect("remove track source columns from pre-v10 fixture");
                 }
                 match source_version {
                     4 => connection
@@ -5361,7 +6230,7 @@ mod tests {
                             "DROP TABLE capsule_responses; DROP TABLE capsule_tracks; DROP TABLE listening_capsules;",
                         )
                         .expect("downgrade fixture to v6"),
-                    7 | 8 => (),
+                    7 | 8 | 9 => (),
                     _ => unreachable!(),
                 }
                 connection
@@ -5399,6 +6268,10 @@ mod tests {
                 )
                 .expect("track count");
             assert_eq!(track_count, if source_version == 3 { 1 } else { 3 });
+            let local_source_count: i64 = migrated
+                .query_row("SELECT COUNT(*) FROM tracks WHERE source_kind = 'local'", [], |row| row.get(0))
+                .expect("legacy tracks default to local source");
+            assert_eq!(local_source_count, track_count);
             if source_version >= 4 {
                 let versions: i64 = migrated
                     .query_row(
@@ -6086,6 +6959,7 @@ mod tests {
                 duration_ms: 1000,
                 duration: "0:01".to_string(),
                 format: "WAV".to_string(),
+                source: TrackSource::Local,
                 managed_file_ref: managed_ref,
                 managed_file_path: Some(managed_path.to_string_lossy().into_owned()),
                 group_created_at: 1,

@@ -19,6 +19,9 @@ import { OnboardingAmbient } from "./OnboardingAmbient.jsx";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { CarouselTrackPreview } from "./CarouselTrackPreview.jsx";
+import { AppleMusicLinkDialog } from "./AppleMusicLinkDialog.jsx";
+import { SpotifyLinkDialog } from "./SpotifyLinkDialog.jsx";
+import "./provider-tracks.css";
 import { ListenSurface } from "./listen/ListenSurface.jsx";
 import { clampPreviewPosition } from "./listen/listen-state.js";
 import { resolveCarouselListenTarget, resolveFloatingListenTarget } from "./listen/listen-target.js";
@@ -44,6 +47,7 @@ import { hasActiveOverlay } from "./overlay-coordinator.js";
 import { DialogFrame } from "./DialogFrame.jsx";
 import {
   ArrowsDownUp,
+  AppleLogo,
   ArrowCounterClockwise,
   ArrowLeft,
   ArrowSquareOut,
@@ -80,6 +84,7 @@ import {
   RepeatOnce,
   Shuffle,
   Rewind,
+  SpotifyLogo,
   FastForward,
   SkipBack,
   SkipForward,
@@ -150,27 +155,30 @@ function capsuleDeletionWarning(impact = {}) {
 }
 
 function hydrateProject(project) {
+  const tracks = (project.tracks ?? []).map((track) => ({
+    ...track,
+    source: track.source ?? { kind: "local" },
+    groupId: track.groupId ?? track.id,
+    sourceTitle: track.sourceTitle ?? track.title,
+    versionName: track.versionName ?? "Original",
+    versionPosition: track.versionPosition ?? 0,
+    isCurrent: track.isCurrent ?? true,
+    versionCount: track.versionCount ?? 1,
+    moments: (track.moments ?? []).map((moment) => ({
+      ...moment,
+      timeMs: moment.timeMs ?? 0,
+      state: moment.state ?? "question",
+      text: moment.text ?? "",
+      isResolved: moment.isResolved ?? false,
+    })),
+  }));
+  const providerArtwork = tracks.find((track) => track.source?.kind === "appleMusic" && track.source.artworkUrl)?.source.artworkUrl;
   return {
     ...project,
-    artwork: isTauri() && project.artworkPath ? convertFileSrc(project.artworkPath) : DEFAULT_COVER_ARTWORK,
+    artwork: isTauri() && project.artworkPath ? convertFileSrc(project.artworkPath) : project.artworkRef ? DEFAULT_COVER_ARTWORK : providerArtwork ?? DEFAULT_COVER_ARTWORK,
     type: project.typeLabel,
     year: String(project.year),
-    tracks: (project.tracks ?? []).map((track) => ({
-      ...track,
-      groupId: track.groupId ?? track.id,
-      sourceTitle: track.sourceTitle ?? track.title,
-      versionName: track.versionName ?? "Original",
-      versionPosition: track.versionPosition ?? 0,
-      isCurrent: track.isCurrent ?? true,
-      versionCount: track.versionCount ?? 1,
-      moments: (track.moments ?? []).map((moment) => ({
-        ...moment,
-        timeMs: moment.timeMs ?? 0,
-        state: moment.state ?? "question",
-        text: moment.text ?? "",
-        isResolved: moment.isResolved ?? false,
-      })),
-    })),
+    tracks,
     transitions: (project.transitions ?? []).map((transition) => ({
       ...transition,
       gapMs: transition.gapMs ?? 0,
@@ -261,6 +269,29 @@ function trackGroupId(track) {
   return track?.groupId ?? track?.id ?? "";
 }
 
+function isAppleMusicTrack(track) { return track?.source?.kind === "appleMusic"; }
+function isSpotifyLinkTrack(track) { return track?.source?.kind === "spotifyLink"; }
+
+function openProviderUrl(url) {
+  if (!url) return;
+  if (isTauri()) invoke("openProviderUrl", { url }).catch((error) => console.error("Could not open provider link", error));
+  else {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:" || !["music.apple.com", "open.spotify.com", "spotify.link"].includes(parsed.hostname.toLowerCase())) return;
+      window.open(parsed.toString(), "_blank", "noopener,noreferrer");
+    } catch { /* Ignore malformed saved provider URLs in preview mode. */ }
+  }
+}
+
+function ProviderBadges({ project }) {
+  const kinds = [...new Set((project?.tracks ?? []).map((track) => track.source?.kind).filter((kind) => kind === "appleMusic" || kind === "spotifyLink"))];
+  if (!kinds.length) return null;
+  return <span className="provider-badges" aria-label={`Contains ${kinds.map((kind) => kind === "appleMusic" ? "Apple Music" : "Spotify").join(" and ")} tracks`}>
+    {kinds.map((kind) => <span className={`provider-badge provider-badge-${kind}`} key={kind} title={kind === "appleMusic" ? "Apple Music" : "Spotify"} aria-hidden="true">{kind === "appleMusic" ? <AppleLogo size={12} weight="fill" /> : <SpotifyLogo size={13} weight="fill" />}</span>)}
+  </span>;
+}
+
 function sequenceTransition(project, fromTrack, toTrack) {
   const fromGroupId = trackGroupId(fromTrack);
   const toGroupId = trackGroupId(toTrack);
@@ -273,7 +304,7 @@ function formatGap(gapMs) {
 }
 
 function playbackTracks(project, preferredTrackId = "") {
-  const tracks = currentVersions(project);
+  const tracks = currentVersions(project).filter((track) => !isSpotifyLinkTrack(track));
   const preferredTrack = project?.tracks.find((track) => track.id === preferredTrackId);
   if (!preferredTrack) return tracks;
   const groupId = preferredTrack.groupId ?? preferredTrack.id;
@@ -299,6 +330,17 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     };
   }, []);
   const savedPlayback = useMemo(readPlaybackSnapshot, []);
+  const [appleMusicAvailable, setAppleMusicAvailable] = useState(false);
+  useEffect(() => {
+    if (!isTauri()) return undefined;
+    let active = true;
+    invoke("appleMusicStatus").then((status) => {
+      if (active) setAppleMusicAvailable(Boolean(status.available));
+    }).catch(() => {
+      if (active) setAppleMusicAvailable(false);
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     const platform = navigator.platform || navigator.userAgent;
     document.documentElement.dataset.platform = isTauri() && /Mac/i.test(platform) ? "macos" : "other";
@@ -344,8 +386,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [playingTrackId, setPlayingTrackId] = useState(savedPlayback.trackId ?? "");
   const [playbackState, setPlaybackState] = useState("idle");
   const [playbackError, setPlaybackError] = useState("");
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const [durationMs, setDurationMs] = useState(0);
+  const [elapsedMs, setElapsedMs] = useState(Number.isFinite(savedPlayback.positionMs) ? savedPlayback.positionMs : 0);
+  const [durationMs, setDurationMs] = useState(Number.isFinite(savedPlayback.durationMs) ? savedPlayback.durationMs : 0);
   const [volume, setVolume] = useState(Number.isFinite(savedPlayback.volume) ? savedPlayback.volume : 72);
   const [muted, setMuted] = useState(Boolean(savedPlayback.muted));
   const [volumeOpen, setVolumeOpen] = useState(false);
@@ -400,6 +442,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [importProgress, setImportProgress] = useState(null);
   const [duplicatePaths, setDuplicatePaths] = useState([]);
   const [importActive, setImportActive] = useState(false);
+  const [addTracksTarget, setAddTracksTarget] = useState(null);
+  const [appleMusicLinkProjectId, setAppleMusicLinkProjectId] = useState("");
+  const [spotifyLinkProjectId, setSpotifyLinkProjectId] = useState("");
   const [libraryDropTarget, setLibraryDropTarget] = useState(null);
   const [capsule, setCapsule] = useState(null);
   const [capsuleSummaries, setCapsuleSummaries] = useState([]);
@@ -413,6 +458,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const shuffleRef = useRef(false);
   const repeatRef = useRef("off");
   const lastTimeUpdateRef = useRef(0);
+  const lastPlaybackPersistRef = useRef(0);
   const momentShortcutRef = useRef(null);
   const noteStoreRef = useRef(null);
   const noteContextManagerRef = useRef(null);
@@ -518,9 +564,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     : activePlaybackTrack;
   const listenSurfaceActive = listenUiState.listen.transition !== "closed";
   const displayProject = playingProject ?? selectedProject;
-  const displayTrack = playingTrack ?? currentVersions(selectedProject)[0] ?? null;
+  const displayTrack = playingTrack ?? playbackTracks(selectedProject)[0] ?? null;
   momentShortcutRef.current = { project: displayProject, track: displayTrack, timeMs: elapsedMs, durationMs: durationMs || displayTrack?.durationMs || 0 };
-  const displayTrackQueue = displayProject ? currentVersions(displayProject) : [];
+  const displayTrackQueue = displayProject ? playbackTracks(displayProject) : [];
   const displayTrackIndex = displayTrackQueue.findIndex((track) => track.id === displayTrack?.id);
   const displayQueueIndex = displayProject && playbackRef.current.projectId === displayProject.id ? playbackRef.current.index : displayTrackIndex;
   const sortedProjects = useMemo(() => {
@@ -541,6 +587,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }, [query, sortedProjects]);
   const importProject = projects.find((project) => project.id === importTargetId) ?? selectedProject;
   const importTargetGroup = groupTracks(importProject).find((group) => group.id === importTargetGroupId) ?? null;
+  const addTracksProject = projects.find((project) => project.id === addTracksTarget?.projectId) ?? null;
+  const appleMusicProject = projects.find((project) => project.id === appleMusicLinkProjectId) ?? null;
+  const spotifyLinkProject = projects.find((project) => project.id === spotifyLinkProjectId) ?? null;
   const noteContextKey = selectedProject ? noteKeyForContext({ projectId: selectedProject.id, targetId: noteTargetId ?? "project" }) : "";
   const selectedNote = selectedProject
     ? noteTargetId
@@ -634,8 +683,11 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = muted ? 0 : Math.max(0, Math.min(1, volume / 100));
-    window.localStorage.setItem(PLAYBACK_STORAGE_KEY, JSON.stringify({ projectId: playingProjectId, trackId: playingTrackId, volume, muted }));
-  }, [playingProjectId, playingTrackId, volume, muted]);
+    const now = Date.now();
+    if (now - lastPlaybackPersistRef.current < 5000 && !["paused", "ended", "error", "idle"].includes(playbackState)) return;
+    lastPlaybackPersistRef.current = now;
+    window.localStorage.setItem(PLAYBACK_STORAGE_KEY, JSON.stringify({ projectId: playingProjectId, trackId: playingTrackId, positionMs: elapsedMs, durationMs, volume, muted }));
+  }, [playingProjectId, playingTrackId, elapsedMs, durationMs, volume, muted, playbackState]);
 
   useEffect(() => {
     const mediaSession = navigator.mediaSession;
@@ -650,12 +702,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       mediaSession.playbackState = playbackState === "playing" ? "playing" : "paused";
       const handlers = {
         play: () => { if (playbackState !== "playing") togglePlayback(); },
-        pause: () => {
-          if (playbackState === "playing") {
-            audioRef.current?.pause();
-            setPlaybackState("paused");
-          }
-        },
+        pause: () => { if (playbackState === "playing") togglePlayback(); },
         previoustrack: playPrevious,
         nexttrack: playNext,
         seekbackward: () => seekBy(-10),
@@ -999,23 +1046,123 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setPlaybackState("transition-paused");
   }
 
+  function finishPlaybackRequest(requestId, fallbackTrack) {
+    if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+    const current = playbackRef.current;
+    const currentTrack = current.project?.tracks.find((item) => item.id === current.trackId) ?? fallbackTrack;
+    setElapsedMs(currentTrack?.durationMs || 0);
+    const nextIndex = repeatQueueIndex(current.index, current.queue.length, repeatRef.current);
+    const nextTrack = nextIndex === null ? null : current.queue[nextIndex];
+    if (!nextTrack || nextIndex === null) {
+      setPlaybackState("ended");
+      setPlaybackError("");
+      return;
+    }
+    const transition = current.sequenceMode ? sequenceTransition(current.project, currentTrack, nextTrack) : null;
+    if ((transition?.gapMs ?? 0) > 0) scheduleSequenceGap(transition.gapMs, current.requestId);
+    else startPlayback(current.project, nextTrack, nextIndex, current.queue, 0, true, current.sequenceMode);
+  }
+
+  function clearAppleMusicTimer() {
+    const timer = playbackRef.current.appleMusicTimer;
+    if (timer) window.clearInterval(timer);
+  }
+
   function startPlayback(project, track, index = -1, queueOverride = null, startAtMs = 0, autoplay = true, sequenceMode = playbackRef.current.sequenceMode) {
+    if (isSpotifyLinkTrack(track)) {
+      openProviderUrl(track.source.canonicalUrl);
+      return;
+    }
     const audio = audioRef.current;
     clearPlaybackGapTimer();
+    clearAppleMusicTimer();
     const requestId = playbackRef.current.requestId + 1;
+    const restoredPositionMs = !playbackRef.current.trackId && savedPlayback.projectId === project.id && savedPlayback.trackId === track.id
+      ? Math.max(0, Number(savedPlayback.positionMs) || 0)
+      : 0;
+    const playbackStartAtMs = startAtMs || restoredPositionMs;
     const baseQueue = playbackTracks(project, track.id);
     const queue = queueOverride ?? (shuffleRef.current ? shuffleQueue(baseQueue, track.id, project.id) : baseQueue);
     const queueIndex = index >= 0 ? index : queue.findIndex((item) => item.id === track.id);
-    playbackRef.current = { requestId, project, projectId: project.id, trackId: track.id, queue, index: queueIndex, sequenceMode, pendingSeekMs: startAtMs, gapTimer: null, gapEndsAt: null, gapRemainingMs: 0 };
+    playbackRef.current = { requestId, project, projectId: project.id, trackId: track.id, queue, index: queueIndex, sequenceMode, pendingSeekMs: playbackStartAtMs, gapTimer: null, gapEndsAt: null, gapRemainingMs: 0, appleMusicTimer: null };
     lastListenSelectionRef.current.set(project.id, track.id);
     setPlayingProjectId(project.id);
     setPlayingTrackId(track.id);
-    setElapsedMs(startAtMs);
+    setElapsedMs(playbackStartAtMs);
     setDurationMs(track.durationMs || 0);
     setPlaybackError("");
     setPlaybackState(autoplay ? "loading" : "paused");
     if (!audio) return;
     audio.pause();
+    audio.onloadedmetadata = null;
+    audio.ontimeupdate = null;
+    audio.onended = null;
+    audio.onerror = null;
+
+    if (isAppleMusicTrack(track)) {
+      if (!isTauri()) {
+        openProviderUrl(track.source.canonicalUrl);
+        setPlaybackState("error");
+        setPlaybackError("Apple Music streaming is available in the OPAL macOS app.");
+        return;
+      }
+      invoke("appleMusicStatus").then((status) => {
+        if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+        if (!status.available) {
+          openProviderUrl(track.source.canonicalUrl);
+          throw new Error("Apple Music playback is available in the OPAL macOS app on macOS 14 or later.");
+        }
+        return invoke("appleMusicStop").then(() => invoke(autoplay ? "appleMusicPlaySong" : "appleMusicPrepareSong", { catalogId: track.source.catalogId }));
+      }).then(() => {
+        if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+        let polling = false;
+        const timer = window.setInterval(() => {
+          if (polling || !isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+          polling = true;
+          invoke("appleMusicStatus").then((status) => {
+            if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+            const position = Math.max(0, Number(status.positionMs) || 0);
+            const duration = Math.max(track.durationMs || 0, Number(status.durationMs) || 0);
+            if (duration) setDurationMs(duration);
+            if (status.error) {
+              setPlaybackState("error");
+              setPlaybackError(status.error);
+              clearAppleMusicTimer();
+            } else if (status.playback === "ended") {
+              setElapsedMs(duration || position);
+              clearAppleMusicTimer();
+              finishPlaybackRequest(requestId, track);
+            } else if (status.currentSongId === track.source.catalogId) {
+              const pendingSeekMs = playbackRef.current.pendingSeekMs ?? 0;
+              const appliedPosition = pendingSeekMs > 0 ? Math.min(pendingSeekMs, duration || pendingSeekMs) : position;
+              if (pendingSeekMs > 0) {
+                playbackRef.current.pendingSeekMs = 0;
+                invoke("appleMusicSeek", { positionMs: Math.round(appliedPosition) }).catch(() => {});
+              }
+              setElapsedMs(appliedPosition);
+              setPlaybackState(status.playback === "playing" ? "playing" : status.playback === "paused" ? "paused" : "loading");
+            }
+          }).catch((statusError) => {
+            if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+            setPlaybackState("error");
+            setPlaybackError(statusError instanceof Error ? statusError.message : String(statusError));
+            clearAppleMusicTimer();
+          }).finally(() => { polling = false; });
+        }, 200);
+        playbackRef.current = { ...playbackRef.current, appleMusicTimer: timer };
+      }).catch((playError) => {
+        if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+        setPlaybackState("error");
+        setPlaybackError(playError instanceof Error ? playError.message : String(playError));
+      });
+      return;
+    }
+
+    if (!track.managedFilePath) {
+      setPlaybackState("error");
+      setPlaybackError("The managed audio file is missing.");
+      return;
+    }
     audio.onloadedmetadata = () => {
       if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
       if (Number.isFinite(audio.duration)) {
@@ -1036,52 +1183,33 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       lastTimeUpdateRef.current = now;
       setElapsedMs(Math.round(audio.currentTime * 1000));
     };
-    audio.onended = () => {
-      if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
-      setElapsedMs(Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : track.durationMs || 0);
-      const nextIndex = repeatQueueIndex(playbackRef.current.index, playbackRef.current.queue.length, repeatRef.current);
-      const nextTrack = nextIndex === null ? null : playbackRef.current.queue[nextIndex];
-      if (nextTrack && nextIndex !== null) {
-        const currentTrack = playbackRef.current.project?.tracks.find((item) => item.id === playbackRef.current.trackId) ?? track;
-        const transition = playbackRef.current.sequenceMode ? sequenceTransition(playbackRef.current.project, currentTrack, nextTrack) : null;
-        const gapMs = transition?.gapMs ?? 0;
-        if (gapMs > 0) {
-          scheduleSequenceGap(gapMs, playbackRef.current.requestId);
-        } else {
-          startPlayback(playbackRef.current.project, nextTrack, nextIndex, playbackRef.current.queue, 0, true, playbackRef.current.sequenceMode);
-        }
-      } else {
-        setPlaybackState("ended");
-        setPlaybackError("");
-      }
-    };
+    audio.onended = () => finishPlaybackRequest(requestId, track);
     audio.onerror = () => {
       if (!isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
       setPlaybackState("error");
       setPlaybackError(playbackErrorMessage({ code: audio.error?.code, format: track.format }));
     };
-    if (!isTauri() || !track.managedFilePath) {
-      setPlaybackState("error");
-      setPlaybackError(isTauri() ? "The managed audio file is missing." : "Open the native app to play local audio.");
-      return;
-    }
     audio.src = convertFileSrc(track.managedFilePath);
     audio.load();
-    if (!autoplay) return;
-    audio.play().then(() => {
-      if (isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) setPlaybackState("playing");
-    }).catch((playError) => {
-      if (isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) {
-        setPlaybackState("error");
-        setPlaybackError(playbackErrorMessage({ code: audio.error?.code, rejectionName: playError?.name, format: track.format }));
-      }
+    invoke("appleMusicStop").catch(() => {}).finally(() => {
+      if (!autoplay || !isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) return;
+      audio.play().then(() => {
+        if (isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) setPlaybackState("playing");
+      }).catch((playError) => {
+        if (isCurrentPlaybackRequest(requestId, playbackRef.current.requestId)) {
+          setPlaybackState("error");
+          setPlaybackError(playbackErrorMessage({ code: audio.error?.code, rejectionName: playError?.name, format: track.format }));
+        }
+      });
     });
   }
 
   function stopPlayback() {
     const audio = audioRef.current;
     clearPlaybackGapTimer();
-    playbackRef.current = { ...playbackRef.current, requestId: playbackRef.current.requestId + 1, project: null, projectId: "", trackId: "", queue: [], index: -1, sequenceMode: false, gapTimer: null, gapEndsAt: null, gapRemainingMs: 0 };
+    clearAppleMusicTimer();
+    invoke("appleMusicStop").catch(() => {});
+    playbackRef.current = { ...playbackRef.current, requestId: playbackRef.current.requestId + 1, project: null, projectId: "", trackId: "", queue: [], index: -1, sequenceMode: false, gapTimer: null, gapEndsAt: null, gapRemainingMs: 0, appleMusicTimer: null };
     if (audio) {
       audio.pause();
       audio.src = "";
@@ -1438,6 +1566,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }
 
   function playLibraryTrack(project, track) {
+    if (isSpotifyLinkTrack(track)) {
+      openProviderUrl(track.source.canonicalUrl);
+      return;
+    }
     const current = playbackRef.current;
     if (current.projectId === project.id && current.trackId === track.id) {
       if (playbackState !== "loading") togglePlayback();
@@ -1460,6 +1592,14 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     const isCurrent = playingProjectId === displayProject.id && playingTrackId === displayTrack.id;
     if (!isCurrent || playbackState === "ended" || playbackState === "error") {
       startPlayback(displayProject, displayTrack, displayTrackIndex >= 0 ? displayTrackIndex : 0);
+      return;
+    }
+    if (isAppleMusicTrack(displayTrack)) {
+      if (playbackState === "playing") {
+        invoke("appleMusicPause").then(() => setPlaybackState("paused")).catch((error) => { setPlaybackState("error"); setPlaybackError(String(error)); });
+      } else {
+        invoke("appleMusicResume").then(() => { setPlaybackError(""); setPlaybackState("playing"); }).catch((error) => { setPlaybackState("error"); setPlaybackError(String(error)); });
+      }
       return;
     }
     if (playbackState === "playing") {
@@ -1490,6 +1630,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     else {
       clearPlaybackGapTimer();
       audioRef.current?.pause();
+      invoke("appleMusicStop").catch(() => {});
       setPlaybackState("ended");
     }
   }
@@ -1502,8 +1643,12 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       if (current.project && current.queue[previousIndex]) startPlayback(current.project, current.queue[previousIndex], previousIndex, current.queue, 0, true, current.sequenceMode);
       return;
     }
-    const previousIndex = previousQueueIndex(current.index, audio?.currentTime ?? 0, current.queue.length);
-    if (current.project && audio && previousIndex === current.index) {
+    const currentPosition = isAppleMusicTrack(current.queue[current.index]) ? elapsedMs / 1000 : audio?.currentTime ?? 0;
+    const previousIndex = previousQueueIndex(current.index, currentPosition, current.queue.length);
+    if (current.project && previousIndex === current.index && isAppleMusicTrack(current.queue[current.index])) {
+      invoke("appleMusicSeek", { positionMs: 0 }).catch(() => {});
+      setElapsedMs(0);
+    } else if (current.project && audio && previousIndex === current.index) {
       audio.currentTime = 0;
       setElapsedMs(0);
     } else if (current.project && previousIndex !== null) startPlayback(current.project, current.queue[previousIndex], previousIndex, current.queue, 0, true, current.sequenceMode);
@@ -1513,15 +1658,27 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   function seekBy(seconds) {
     const audio = audioRef.current;
     if (!audio || !durationMs) return;
-    const nextElapsed = Math.min(durationMs, Math.max(0, (audio.currentTime * 1000) + (seconds * 1000)));
+    const currentMs = isAppleMusicTrack(playbackRef.current.queue[playbackRef.current.index]) ? elapsedMs : audio.currentTime * 1000;
+    const nextElapsed = Math.min(durationMs, Math.max(0, currentMs + (seconds * 1000)));
+    if (isAppleMusicTrack(playbackRef.current.queue[playbackRef.current.index])) {
+      invoke("appleMusicSeek", { positionMs: Math.round(nextElapsed) }).catch(() => {});
+      setElapsedMs(nextElapsed);
+      return;
+    }
     audio.currentTime = nextElapsed / 1000;
     setElapsedMs(nextElapsed);
   }
 
   function seekPlayback(event) {
     const audio = audioRef.current;
-    if (!audio || !durationMs) return;
+    if (!durationMs) return;
     const nextElapsed = (Number(event.target.value) / 100) * durationMs;
+    if (isAppleMusicTrack(playbackRef.current.queue[playbackRef.current.index])) {
+      invoke("appleMusicSeek", { positionMs: Math.round(nextElapsed) }).catch((error) => { setPlaybackError(String(error)); });
+      setElapsedMs(nextElapsed);
+      return;
+    }
+    if (!audio) return;
     if (audio.readyState === 0) {
       playbackRef.current.pendingSeekMs = nextElapsed;
     } else {
@@ -1970,6 +2127,60 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     }
   }
 
+  async function exportProjectToPhone(projectId = selectedProject?.id) {
+    if (!projectId || !isTauri()) {
+      setError("Open the installed OPAL desktop app and a project to export a phone package.");
+      return;
+    }
+    try {
+      const preview = await invoke("previewProjectPackage", { projectId });
+      const omitted = preview.omittedTrackCount ? `\n\n${preview.omittedTrackCount} linked ${preview.omittedTrackCount === 1 ? "track will" : "tracks will"} stay in the desktop library because the current phone package format carries local audio only:\n${preview.omittedTrackTitles.map((title) => `• ${title}`).join("\n")}` : "";
+      const message = `Send “${preview.projectTitle}” to your iPhone?\n\n${preview.songCount} songs · ${preview.mixCount} mixes · ${preview.momentCount} review moments\n${formatBytes(preview.assetBytes)} of audio and artwork${omitted}\n\nSave one package, then move it through AirDrop, Files, or another file provider.`;
+      if (!window.confirm(message)) return;
+      const project = projects.find((item) => item.id === projectId);
+      const fileName = `${(project?.title || "OPAL Project").replace(/[\\/:*?"<>|]+/g, "-")}.opalproject`;
+      const destination = await save({
+        title: "Send OPAL project to iPhone",
+        defaultPath: fileName,
+        filters: [{ name: "OPAL Project", extensions: ["opalproject"] }],
+      });
+      if (!destination) return;
+      const packagePath = await invoke("exportProjectPackage", { projectId, destination });
+      setNotice(`Project package ready · ${packagePath}`);
+      setError("");
+    } catch (exportError) {
+      setError(String(exportError));
+    }
+  }
+
+  async function importPhoneReview(projectId = selectedProject?.id) {
+    if (!isTauri()) {
+      setError("Open the installed OPAL desktop app to import a phone review.");
+      return;
+    }
+    try {
+      const sourcePath = await open({ multiple: false, filters: [{ name: "OPAL Review", extensions: ["opalreview"] }] });
+      if (typeof sourcePath !== "string") return;
+      const preview = await invoke("previewMobileReview", { sourcePath });
+      if (projectId && preview.projectId !== projectId) {
+        setError(`This phone review belongs to “${preview.projectTitle}”, not the project currently open.`);
+        return;
+      }
+      if (!preview.newMoments) {
+        setNotice(`All ${preview.alreadyReceived} phone review moments for “${preview.projectTitle}” are already here.`);
+        return;
+      }
+      const confirmed = window.confirm(`Import ${preview.newMoments} new ${preview.newMoments === 1 ? "review moment" : "review moments"} into “${preview.projectTitle}”?${preview.alreadyReceived ? `\n\n${preview.alreadyReceived} previously imported moments will be skipped.` : ""}`);
+      if (!confirmed) return;
+      const imported = await invoke("importMobileReview", { sourcePath });
+      await reloadProjects(imported.projectId);
+      setNotice(`Imported ${imported.newMoments} phone review ${imported.newMoments === 1 ? "moment" : "moments"} into “${imported.projectTitle}”.`);
+      setError("");
+    } catch (importError) {
+      setError(String(importError));
+    }
+  }
+
   async function restoreLibraryBackup() {
     if (!isTauri()) {
       setError("Open the native OPAL app to restore a library backup.");
@@ -2058,6 +2269,12 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
 
   async function pickAudioFiles(projectId = selectedProject?.id, groupId = "") {
     if (!projectId || !isTauri()) return;
+    if (groupId) return pickLocalAudioFiles(projectId, groupId);
+    setAddTracksTarget({ projectId, groupId });
+  }
+
+  async function pickLocalAudioFiles(projectId, groupId = "") {
+    if (!projectId || !isTauri()) return;
     if (importActiveProjectsRef.current.has(projectId)) {
       setImportTargetId(projectId);
       setImportTargetGroupId(groupId);
@@ -2067,6 +2284,33 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     const choice = await open({ multiple: true, directory: false, filters: AUDIO_FILTERS });
     const paths = Array.isArray(choice) ? choice : choice ? [choice] : [];
     if (paths.length) runImport(projectId, paths, false, groupId);
+  }
+
+  function openAppleMusicLink(projectId) {
+    setAddTracksTarget(null);
+    setAppleMusicLinkProjectId(projectId);
+  }
+
+  function finishAppleMusicImport(updatedProject, importResult = {}) {
+    const project = applyProjectUpdate(updatedProject);
+    setAppleMusicLinkProjectId("");
+    const addedCount = Number(importResult.addedCount ?? 0);
+    const duplicateCount = Number(importResult.duplicateCount ?? 0);
+    if (!addedCount && duplicateCount) {
+      setNotice(duplicateCount === 1
+        ? `That Apple Music song is already in “${project.title}”.`
+        : `${duplicateCount} Apple Music songs are already in “${project.title}”.`);
+    } else if (addedCount && duplicateCount) {
+      setNotice(`${addedCount} Apple Music ${addedCount === 1 ? "song added" : "songs added"} to “${project.title}”; ${duplicateCount} already existed.`);
+    } else {
+      setNotice(`${addedCount || 1} Apple Music ${addedCount === 1 ? "song added" : "songs added"} to “${project.title}”.`);
+    }
+  }
+
+  function finishSpotifyLinkImport(updatedProject, existed) {
+    const project = applyProjectUpdate(updatedProject);
+    setSpotifyLinkProjectId("");
+    setNotice(existed ? `That Spotify link is already in “${project.title}”.` : `Spotify link added to “${project.title}”.`);
   }
 
   async function runImport(projectId, paths, allowDuplicates, groupId = "") {
@@ -2403,7 +2647,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView key={selectedProject.id} project={selectedProject} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => startPlayback(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => currentVersions(selectedProject)[0] && startPlayback(selectedProject, currentVersions(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView key={selectedProject.id} project={selectedProject} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -2416,6 +2660,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       durationMs={durationMs || displayTrack.durationMs}
       volume={volume}
       muted={muted}
+      volumeUnavailableMessage={displayTrack.source?.kind === "appleMusic" ? "Use your Mac’s volume keys for Apple Music." : ""}
       volumeOpen={volumeOpen}
       queueOpen={queueOpen}
       menuOpen={playerMenuOpen}
@@ -2461,6 +2706,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       queueIndex={playbackRef.current.index}
       volume={volume}
       muted={muted}
+      volumeUnavailableMessage={activePlaybackTrack?.source?.kind === "appleMusic" ? "Use your Mac’s volume keys for Apple Music." : ""}
       shuffleEnabled={shuffleEnabled}
       repeatMode={repeatMode}
       utility={listenUiState.listen.utility}
@@ -2518,6 +2764,23 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     {updateOpen && <UpdateDialog update={availableUpdate} appVersion={APP_VERSION} status={updateStatus} progress={updateProgress} error={updateError} busy={Boolean(importActive || libraryOperation)} onCheck={checkForUpdates} onInstall={installAvailableUpdate} onClose={() => setUpdateOpen(false)} />}
     {createOpen && <CreateProjectPrompt onClose={() => setCreateOpen(false)} onCreate={createProject} />}
     {editOpen && selectedProject && <ProjectEditorPrompt project={selectedProject} onClose={() => setEditOpen(false)} onSave={updateProject} />}
+    {addTracksTarget && addTracksProject && <AddTracksPrompt
+      project={addTracksProject}
+      onClose={() => setAddTracksTarget(null)}
+      onChooseFiles={() => { const target = addTracksTarget; setAddTracksTarget(null); void pickLocalAudioFiles(target.projectId, target.groupId); }}
+      onAppleMusic={appleMusicAvailable ? () => openAppleMusicLink(addTracksProject.id) : null}
+      onSpotify={() => { setAddTracksTarget(null); setSpotifyLinkProjectId(addTracksProject.id); }}
+    />}
+    {appleMusicProject && <AppleMusicLinkDialog
+      project={appleMusicProject}
+      onClose={() => setAppleMusicLinkProjectId("")}
+      onAdded={(updatedProject, existed) => finishAppleMusicImport(updatedProject, existed)}
+    />}
+    {spotifyLinkProject && <SpotifyLinkDialog
+      project={spotifyLinkProject}
+      onClose={() => setSpotifyLinkProjectId("")}
+      onAdded={(updatedProject, existed) => finishSpotifyLinkImport(updatedProject, existed)}
+    />}
     {importOpen && importProject && <ImportPrompt project={importProject} groupTitle={importTargetGroup?.title} progress={importProgress} duplicatePaths={duplicatePaths} onClose={closeImport} onChooseFiles={() => pickAudioFiles(importProject.id, importTargetGroupId)} onRetryImport={() => { const request = lastImportRequestRef.current; if (request) runImport(request.projectId, request.paths, request.allowDuplicates, request.groupId); }} onImportDuplicates={() => runImport(importProject.id, duplicatePaths, true, importTargetGroupId)} onSkipDuplicates={() => { setDuplicatePaths([]); setImportProgress((current) => ({ ...(current ?? {}), status: "complete", message: "Duplicates skipped." })); }} />}
     {capsuleCreateOpen && selectedProject && <CreateCapsulePrompt project={selectedProject} onClose={() => setCapsuleCreateOpen(false)} onCreate={(options) => createCapsule(selectedProject, options)} />}
     {capsuleUnlockTarget && <CapsuleUnlockPrompt summary={capsuleUnlockTarget} error={capsuleUnlockError} onClose={() => { setCapsuleUnlockTarget(null); setCapsuleUnlockError(""); }} onSubmit={(password) => openCapsuleSummary(capsuleUnlockTarget, password)} />}
@@ -2528,6 +2791,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       isPlaying={playingTrackId === trackInfo.track.id && playbackState === "playing"}
       playbackProgress={playingTrackId === trackInfo.track.id ? progressValue : 0}
       onTogglePlay={() => playLibraryTrack(trackInfo.project, trackInfo.track)}
+      onOpenProvider={() => openProviderUrl(trackInfo.track.source?.canonicalUrl)}
       onSeek={(event) => {
         const time = Number(event.target.value) / 100 * trackInfo.track.durationMs;
         if (playingTrackId === trackInfo.track.id) seekPlayback(event);
@@ -2563,6 +2827,7 @@ function LibraryGrid({ projects, selectedId, dropTargetKey, query, trackMatches,
           >
             <button className="project-card-open" type="button" onClick={openProject} data-grid-project={project.id} aria-label={`Open ${project.title}`} aria-current={project.id === selectedId || undefined}>
               <img src={project.artwork} alt="" />
+              <ProviderBadges project={project} />
             </button>
           </div>
           <div className="project-card-meta">
@@ -2659,7 +2924,8 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
   const notesOpen = surfaceOpen && surface.type === "notes";
   const listenOpen = listenState?.transition && listenState.transition !== "closed";
   const previewTrackId = playingProjectId === selected.id ? playingTrackId : "";
-  const tracks = useMemo(() => playbackTracks(selected, previewTrackId), [selected, previewTrackId]);
+  const tracks = useMemo(() => currentVersions(selected), [selected]);
+  const hasPlayableTracks = useMemo(() => playbackTracks(selected).length > 0, [selected]);
   const pointerRef = useRef(null);
   const suppressClickRef = useRef(false);
   const wheelRef = useRef({ delta: 0, lastEvent: 0, lastStep: -Infinity });
@@ -2858,7 +3124,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                       disabled={buffered}
                       aria-label={`Open ${project.title} project`}
                       onClick={(event) => openCard(project, offset, event)}
-                    ><span className="sleeve-image-wrap"><img data-listen-artwork-project-id={project.id} src={project.artwork} alt="" draggable="false" /></span></button>
+                    ><span className="sleeve-image-wrap"><img data-listen-artwork-project-id={project.id} src={project.artwork} alt="" draggable="false" /><ProviderBadges project={project} /></span></button>
                     <div className="sleeve-meta">
                       <strong>{project.title}</strong>
                       <div className="library-sleeve-detail">
@@ -2873,7 +3139,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                           actionReturnRef.current = event.currentTarget;
                           onSurfaceChange("tracks", selected.id);
                         }}><ListBullets size={14} aria-hidden="true" />Tracks</button>
-                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-listen-action" type="button" aria-label={project.tracks.length ? "Listen" : "Listen unavailable. Add a track first."} aria-haspopup="dialog" title={project.tracks.length ? "Listen" : "Add a track to listen"} disabled={!project.tracks.length} onClick={(event) => {
+                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-listen-action" type="button" aria-label={hasPlayableTracks ? "Listen" : "Listen unavailable. Add a local or Apple Music track first."} aria-haspopup="dialog" title={hasPlayableTracks ? "Listen" : "Add a local or Apple Music track to listen"} disabled={!hasPlayableTracks} onClick={(event) => {
                           const artworkElement = event.currentTarget.closest(".sleeve")?.querySelector(".library-sleeve-front .sleeve-image-wrap img");
                           onSurfaceChange("listen", selected.id, { trigger: event.currentTarget, artworkElement });
                         }}><Headphones size={14} aria-hidden="true" /><span>Listen</span></button>
@@ -3007,7 +3273,7 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteT
   </>;
 }
 
-function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenSequence, onCreateCapsule, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
+function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
   const baseGroups = useMemo(() => groupTracks(project), [project]);
   const [sortPreference, setSortPreference] = useState(() => readProjectPreference(project.id));
   const { sortMode: trackSortMode, sortDirection } = sortPreference;
@@ -3216,6 +3482,10 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
               {projectActionsOpen && <div id={`project-actions-${project.id}`} className="project-actions-menu glass" role="group" aria-label="Project actions">
                 {SEQUENCE_ROOM_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onOpenSequence)}><Queue size={16} />Sequence room</button>}
                 {CAPSULES_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onCreateCapsule)}><ShareNetwork size={16} />Make capsule</button>}
+                <span className="project-actions-divider" />
+                <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Create a portable package for OPAL on iPhone" : "Project packages require the installed OPAL desktop app"} onClick={() => runProjectAction(onExportPackage)}><Export size={16} />Send to iPhone</button>
+                <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Import timestamped moments from OPAL on iPhone" : "Review imports require the installed OPAL desktop app"} onClick={() => runProjectAction(onImportReview)}><ArrowSquareOut size={16} />Import phone review</button>
+                <span className="project-actions-divider" />
                 <button type="button" className={`project-sort-trigger${projectSortOpen ? " is-open" : ""}`} onClick={() => setProjectSortOpen((open) => !open)} aria-expanded={projectSortOpen}><ArrowsDownUp size={16} /><span>Sort</span>{projectSortOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}</button>
                 {projectSortOpen && <div className="project-sort-options" role="group" aria-label="Sort project tracks">
                   {[["manual", "Manual"], ["alphabetical", "Alphabetical"], ["fileCreated", "Date created"], ["fileModified", "Date modified"]].map(([mode, label]) => <button type="button" key={mode} aria-pressed={trackSortMode === mode} onClick={() => sortGroups(mode)}>{trackSortMode === mode ? <Check size={15} /> : <span className="project-sort-check-spacer" />}<span>{label}</span></button>)}
@@ -3244,6 +3514,8 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
           {groups.length === 0 && <p className="project-track-empty">Add a track to start your project.</p>}
           <div className="track-list">{displayGroups.map((group, index) => {
             const current = group.current;
+            const isAppleMusic = isAppleMusicTrack(current);
+            const isSpotify = isSpotifyLinkTrack(current);
             const isFocused = group.versions.some((version) => version.id === focusedTrackId);
             const isCurrent = group.versions.some((version) => version.id === playingTrackId);
             const menuOpen = trackMenuId === group.id;
@@ -3276,14 +3548,14 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
                     if (event.key === "Enter") event.currentTarget.blur();
                     if (event.key === "Escape") { setEditingGroupId(""); setEditingTitle(group.title); }
                   }} />
-                </div> : <button type="button" className="track-main" onClick={playTrack} aria-label={`${selectedIds.has(group.id) ? "Selected. " : ""}Play ${group.title}`} aria-current={isCurrent ? "true" : undefined}>
+                </div> : <button type="button" className={`track-main${isSpotify ? " track-main-external" : ""}`} onClick={playTrack} aria-label={`${selectedIds.has(group.id) ? "Selected. " : ""}${isSpotify ? "Open in Spotify" : "Play"} ${group.title}`} aria-current={isCurrent ? "true" : undefined}>
                   <span className="track-number" aria-hidden="true">
                     {selectedIds.has(group.id)
                       ? <span className="track-selection-mark"><Check size={12} weight="bold" /></span>
                       : isCurrent && isPlaying ? <TrackPlaybackIndicator />
-                      : <><span className="track-number-label">{index + 1}</span><Play size={13} weight="fill" /></>}
+                      : isSpotify ? <ArrowSquareOut size={13} /> : <><span className="track-number-label">{index + 1}</span><Play size={13} weight="fill" /></>}
                   </span>
-                  <span className="track-name"><strong>{group.title}</strong><small>{current?.versionName ?? "Original"}</small></span>
+                  <span className="track-name"><strong>{group.title}</strong><small>{isAppleMusic ? <>Apple Music · {current.source.artistName}</> : isSpotify ? "Open in Spotify" : current?.versionName ?? "Original"}</small></span>
                 </button>}
                 <span className="track-duration">{current?.duration ?? "0:00"}</span>
                 <div className="track-actions" onPointerDown={(event) => event.stopPropagation()}>
@@ -3296,7 +3568,7 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
                       onSelectionAction={runSelectionAction}
                       onSelectionReorder={(ids, edge) => { setTrackMenuId(""); const order = groups.map(item => item.id); const chosen = new Set(ids); void saveTrackOrder(edge === "top" ? [...order.filter(id => chosen.has(id)), ...order.filter(id => !chosen.has(id))] : [...order.filter(id => !chosen.has(id)), ...order.filter(id => chosen.has(id))]); }}
                       onRename={() => { setTrackMenuId(""); startEditing(group); }}
-                      onAddVersion={() => { setTrackMenuId(""); onAddVersion(group); }}
+                      onAddVersion={!isAppleMusicTrack(current) && !isSpotifyLinkTrack(current) ? () => { setTrackMenuId(""); onAddVersion(group); } : undefined}
                       onNotes={() => { setTrackMenuId(""); onNoteTargetChange(current.id); }}
                       onInfo={() => { setTrackMenuId(""); onTrackInfo(current); }}
                       onRemove={() => { setTrackMenuId(""); onRemoveTrack(group); }}
@@ -3421,7 +3693,9 @@ function CapsuleUnlockPrompt({ summary, error, onClose, onSubmit }) {
 
 function CreateCapsulePrompt({ project, onClose, onCreate }) {
   const groups = useMemo(() => groupTracks(project), [project]);
-  const [selectedVersions, setSelectedVersions] = useState(() => Object.fromEntries(groups.map((group) => [group.id, group.current?.id ?? ""])));
+  const exportableGroups = useMemo(() => groups.filter((group) => group.current?.source?.kind !== "appleMusic" && group.current?.source?.kind !== "spotifyLink"), [groups]);
+  const omittedGroups = useMemo(() => groups.filter((group) => group.current?.source?.kind === "appleMusic" || group.current?.source?.kind === "spotifyLink"), [groups]);
+  const [selectedVersions, setSelectedVersions] = useState(() => Object.fromEntries(exportableGroups.map((group) => [group.id, group.current?.id ?? ""])));
   const [includeNotes, setIncludeNotes] = useState(false);
   const [password, setPassword] = useState("");
   const [expiry, setExpiry] = useState("never");
@@ -3434,7 +3708,7 @@ function CreateCapsulePrompt({ project, onClose, onCreate }) {
 
   function submit(event) {
     event.preventDefault();
-    const trackIds = groups.map((group) => selectedVersions[group.id]).filter(Boolean);
+    const trackIds = exportableGroups.map((group) => selectedVersions[group.id]).filter(Boolean);
     const expiryMs = expiry === "day" ? 24 * 60 * 60 * 1000 : expiry === "week" ? 7 * 24 * 60 * 60 * 1000 : expiry === "month" ? 30 * 24 * 60 * 60 * 1000 : 0;
     onCreate({ trackIds, includeNotes, password, expiresAt: expiryMs ? Date.now() + expiryMs : null, title, message });
   }
@@ -3443,7 +3717,7 @@ function CreateCapsulePrompt({ project, onClose, onCreate }) {
   return (
     <DialogFrame titleId="capsule-create-title" onClose={onClose} className="capsule-create-dialog">
       <header className="capsule-compose-header">
-        <img src={project.artwork} alt="" />
+              <img src={project.artwork} alt="" />
         <div>
           <span>{project.title}</span>
           <h2 id="capsule-create-title">New listening capsule</h2>
@@ -3454,10 +3728,22 @@ function CreateCapsulePrompt({ project, onClose, onCreate }) {
         <div className="capsule-compose-body">
           <section className="capsule-selection" aria-label="Track selection">
             <div className="capsule-selection-heading">
-              <h3>Tracks</h3><span>{selectedCount} of {groups.length} selected</span>
+              <h3>Tracks</h3><span>{selectedCount} of {exportableGroups.length} included</span>
             </div>
+            {omittedGroups.length > 0 && <div className="capsule-provider-omission" role="note">
+              <strong>Provider tracks are left out of this Capsule</strong>
+              <span>{omittedGroups.map((group) => `${group.title} · ${group.current?.source?.kind === "appleMusic" ? "Apple Music" : "Spotify"}`).join("; ")}</span>
+            </div>}
+            {!exportableGroups.length && <p className="capsule-no-local-tracks">Add a local audio track before creating a Capsule.</p>}
             <div className="capsule-selection-list">
               {groups.map((group) => {
+                const sourceKind = group.current?.source?.kind;
+                if (sourceKind === "appleMusic" || sourceKind === "spotifyLink") {
+                  return <div className="capsule-selection-row is-omitted" key={group.id}>
+                    <div className="capsule-omitted-track"><strong>{group.title}</strong><small>{sourceKind === "appleMusic" ? "Apple Music" : "Spotify"} · Not included</small></div>
+                    <span className="capsule-omitted-status">Omitted</span>
+                  </div>;
+                }
                 const selected = Boolean(selectedVersions[group.id]);
                 return (
                   <div className="capsule-selection-row" key={group.id}>
@@ -3609,7 +3895,7 @@ function TrackMenu({ group, onRename, onAddVersion, onNotes, onInfo, onRemove, o
     <button type="button" role="menuitem" onClick={onNotes}><NotePencil size={14} />Open notes</button>
     {onInfo && <button type="button" role="menuitem" onClick={onInfo}><Info size={14} />Track details</button>}
     <span className="project-menu-divider" aria-hidden="true" />
-    <button type="button" role="menuitem" onClick={onAddVersion}><Plus size={14} />Add bounce</button>
+    {onAddVersion && <button type="button" role="menuitem" onClick={onAddVersion}><Plus size={14} />Add bounce</button>}
     <button type="button" role="menuitem" onClick={onRename}><NotePencil size={14} />Rename track</button>
     <span className="project-menu-divider" aria-hidden="true" />
     </>}
@@ -3711,7 +3997,7 @@ function MomentCompare({ project, track, moment, versions, onJumpMoment, onClose
   return <div className="moment-compare"><div className="moment-compare-heading"><div><span className="eyebrow">Same marked section</span><strong>Compare versions</strong></div><button type="button" onClick={onClose} aria-label="Close moment comparison"><X size={14} /></button></div>{otherVersions.length > 1 && <label className="moment-compare-select"><span>Compare with</span><select value={compareTrack?.id ?? ""} onChange={(event) => setCompareVersionId(event.target.value)}>{otherVersions.map((version) => <option key={version.id} value={version.id}>{version.versionName}</option>)}</select></label>}<div className="moment-compare-grid"><div className="moment-compare-card"><span className="eyebrow">A · {track.versionName}</span><strong>{formatTime(moment.timeMs)}</strong><small>{momentStateLabel(moment.state)}{moment.isResolved ? " · Resolved" : " · Open"}</small><button type="button" onClick={() => onJumpMoment(project, track, moment)}>Play this moment</button></div><div className="moment-compare-connector" aria-hidden="true">↔</div><div className="moment-compare-card"><span className="eyebrow">B · {compareTrack?.versionName ?? "Version"}</span>{compareTrack ? <><strong>{formatTime(compareMoment?.timeMs ?? moment.timeMs)}</strong><small>{compareMoment ? `${momentStateLabel(compareMoment.state)}${compareMoment.isResolved ? " · Resolved" : " · Open"}` : "No linked decision"}</small><button type="button" onClick={() => compareMoment && onJumpMoment(project, compareTrack, compareMoment)} disabled={!compareMoment}>Play this moment</button></> : <small>Add another version to compare this section.</small>}</div></div></div>;
 }
 
-function Player({ project, track, selectedMomentId, status, playbackError, isPlaying, progress, elapsedMs, durationMs, volume, muted, volumeOpen, queueOpen, menuOpen, shuffleEnabled, repeatMode, listenOpen, listenTransition, onExpandListen, onTogglePlay, onPrevious, onNext, onProgressChange, onCreateMoment, onSelectMoment, onVolumeChange, onToggleMute, onToggleVolume, onToggleQueue, onToggleMenu, onToggleShuffle, onToggleRepeat, onOpenProject, onShowTrack, onOpenNotes, onRevealFile, onShowInfo }) {
+function Player({ project, track, selectedMomentId, status, playbackError, isPlaying, progress, elapsedMs, durationMs, volume, muted, volumeUnavailableMessage = "", volumeOpen, queueOpen, menuOpen, shuffleEnabled, repeatMode, listenOpen, listenTransition, onExpandListen, onTogglePlay, onPrevious, onNext, onProgressChange, onCreateMoment, onSelectMoment, onVolumeChange, onToggleMute, onToggleVolume, onToggleQueue, onToggleMenu, onToggleShuffle, onToggleRepeat, onOpenProject, onShowTrack, onOpenNotes, onRevealFile, onShowInfo }) {
   const [showWaveform, setShowWaveform] = useState(false);
   const seekGroupId = `player-seek-${useId().replace(/:/g, "")}`;
   const statusText = status === "loading" ? "Loading" : status === "error" ? "Unavailable" : status === "transition" ? "Breathing room" : status === "transition-paused" ? "Paused between songs" : `${track.versionName ?? "Original"} · ${project.title}`;
@@ -3730,7 +4016,7 @@ function Player({ project, track, selectedMomentId, status, playbackError, isPla
       <div className="player-track">
         <img data-player-artwork data-listen-artwork-project-id={project.id} data-listen-artwork-track-id={track.id} src={project.artwork} alt="" />
         <span><strong>{track.title}</strong><small>{playbackError || statusText}</small></span>
-        <button
+        {track.source?.kind === "local" && <button
           className="player-waveform-action"
           type="button"
           onClick={() => setShowWaveform((visible) => !visible)}
@@ -3738,7 +4024,7 @@ function Player({ project, track, selectedMomentId, status, playbackError, isPla
           aria-pressed={showWaveform}
           aria-controls={seekGroupId}
           title={showWaveform ? "Show progress bar" : "Show waveform"}
-        ><Waveform size={18} weight="bold" /></button>
+        ><Waveform size={18} weight="bold" /></button>}
         <button
           className="player-expand"
           type="button"
@@ -3759,7 +4045,7 @@ function Player({ project, track, selectedMomentId, status, playbackError, isPla
       <button className={`player-action-button ${shuffleEnabled ? "is-active" : ""}`} type="button" onClick={onToggleShuffle} aria-label={shuffleEnabled ? "Turn shuffle off" : "Turn shuffle on"} aria-pressed={shuffleEnabled} title={shuffleEnabled ? "Shuffle on" : "Shuffle off"}><Shuffle size={18} /></button>
       <button className={`player-action-button repeat-button ${repeatMode !== "off" ? "is-active" : ""}`} type="button" onClick={onToggleRepeat} aria-label={repeatLabel} aria-pressed={repeatMode !== "off"} title={repeatLabel}>{repeatMode === "track" ? <RepeatOnce size={18} /> : <Repeat size={18} />}</button>
       <button className={`queue-button ${queueOpen ? "is-active" : ""}`} type="button" onClick={onToggleQueue} aria-label="Open queue" aria-expanded={queueOpen} title="Queue"><ListBullets size={18} /></button>
-      <div className={`volume-control ${volumeOpen ? "is-open" : ""}`}><button className="player-action-button volume-button" type="button" onClick={onToggleVolume} aria-label={volumeOpen ? "Close volume" : "Open volume"} aria-expanded={volumeOpen} title="Volume">{muted ? <SpeakerX size={18} /> : <SpeakerHigh size={18} />}</button>{volumeOpen && <VolumePopover volume={volume} muted={muted} onChange={onVolumeChange} onToggleMute={onToggleMute} onClose={onToggleVolume} />}</div>
+      <div className={`volume-control ${volumeOpen ? "is-open" : ""}`}><button className="player-action-button volume-button" type="button" onClick={onToggleVolume} aria-label={volumeOpen ? "Close volume" : "Open volume"} aria-expanded={volumeOpen} title={volumeUnavailableMessage || "Volume"}>{muted ? <SpeakerX size={18} /> : <SpeakerHigh size={18} />}</button>{volumeOpen && <VolumePopover volume={volume} muted={muted} onChange={onVolumeChange} onToggleMute={onToggleMute} onClose={onToggleVolume} unavailableMessage={volumeUnavailableMessage} />}</div>
     </div>
   </section>;
 }
@@ -3850,10 +4136,10 @@ function PlayerMenu({ track, elapsedMs, onCreateMoment, onOpenProject, onShowTra
   return <div ref={menuRef} className="player-menu glass" data-popover role="menu" aria-label={`Actions for ${track.title}`}><span className="eyebrow">Current track</span><button type="button" role="menuitem" aria-keyshortcuts="M" title="Press M to add a moment at the playhead" onClick={() => run(() => onCreateMoment?.(elapsedMs))} disabled={!onCreateMoment || !track.durationMs}><NotePencil size={15} />Add moment here <kbd>M</kbd></button><button type="button" role="menuitem" onClick={() => run(onOpenProject)}><FolderOpen size={15} />Open project</button><button type="button" role="menuitem" onClick={() => run(onShowTrack)}><ListBullets size={15} />Show in project</button><button type="button" role="menuitem" onClick={() => run(onOpenNotes)}><NotePencil size={15} />Open track notes</button><button type="button" role="menuitem" onClick={() => run(onRevealFile)} disabled={!track.managedFilePath} title={track.managedFilePath ? "Reveal the managed audio file" : "The managed audio file is missing"}><ArrowSquareOut size={15} />Reveal managed file</button><button type="button" role="menuitem" onClick={() => run(onShowInfo)}><Info size={15} />Track information</button></div>;
 }
 
-function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersion, onRemoveVersion, importProgress, importBusy = false, isPlaying, playbackProgress = 0, onTogglePlay, onSeek }) {
+function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersion, onRemoveVersion, importProgress, importBusy = false, isPlaying, playbackProgress = 0, onTogglePlay, onSeek, onOpenProvider }) {
   const seekGroupId = `track-details-seek-${useId().replace(/:/g, "")}`;
   const [fileInfo, setFileInfo] = useState(null);
-  const [loadingFileInfo, setLoadingFileInfo] = useState(isTauri());
+  const [loadingFileInfo, setLoadingFileInfo] = useState(isTauri() && track.source?.kind === "local");
   const [notice, setNotice] = useState("");
   const [activatingVersionId, setActivatingVersionId] = useState("");
 
@@ -3874,14 +4160,19 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
 
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || track.source?.kind !== "local" || !track.managedFileRef) {
+      setFileInfo(null);
+      setLoadingFileInfo(false);
+      return;
+    }
+    setLoadingFileInfo(true);
     let cancelled = false;
     invoke("getTrackFileInfo", { managedFileRef: track.managedFileRef })
       .then((info) => { if (!cancelled) setFileInfo(info); })
       .catch((error) => { if (!cancelled) setNotice(String(error)); })
       .finally(() => { if (!cancelled) setLoadingFileInfo(false); });
     return () => { cancelled = true; };
-  }, [track.managedFileRef]);
+  }, [track.managedFileRef, track.source?.kind]);
 
   function displaySize(bytes) {
     if (bytes == null) return "Unavailable";
@@ -3972,6 +4263,8 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
   }
 
   const technicalFacts = [
+    track.source?.kind === "appleMusic" ? "Apple Music" : track.source?.kind === "spotifyLink" ? "Spotify" : null,
+    track.source?.kind === "appleMusic" ? track.source.artistName : null,
     fileInfo?.sampleRate ? `${(fileInfo.sampleRate / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 })} kHz` : null,
     fileInfo?.bitDepth ? `${fileInfo.bitDepth}-bit` : null,
     track.format,
@@ -4015,8 +4308,8 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       <p className="track-audio-summary">{technicalFacts.map((value, index) => <span key={index}>{value}</span>)}</p>
     </header>
     <div className="track-details-playback">
-      <button className="track-details-play" type="button" onClick={onTogglePlay} disabled={!track.managedFileRef || !onTogglePlay} aria-label={isPlaying ? "Pause track" : "Play track"}>{isPlaying ? <Pause size={23} weight="fill" /> : <Play size={23} weight="fill" />}</button>
-      <WaveformProgress id={seekGroupId} track={track} progress={playbackProgress} durationMs={track.durationMs} showWaveform={true} onChange={onSeek} formatTime={formatTime} momentStateLabel={momentStateLabel} />
+      <button className="track-details-play" type="button" onClick={onTogglePlay} disabled={track.source?.kind === "spotifyLink" || (!track.managedFilePath && track.source?.kind === "local") || !onTogglePlay} aria-label={isPlaying ? "Pause track" : track.source?.kind === "spotifyLink" ? "Open in Spotify" : "Play track"}>{isPlaying ? <Pause size={23} weight="fill" /> : track.source?.kind === "spotifyLink" ? <SpotifyLogo size={20} weight="fill" /> : <Play size={23} weight="fill" />}</button>
+      <WaveformProgress id={seekGroupId} track={track} progress={playbackProgress} durationMs={track.durationMs} showWaveform={track.source?.kind === "local"} onChange={onSeek} formatTime={formatTime} momentStateLabel={momentStateLabel} />
     </div>
     <section ref={versionsScrollRef} className="track-version-stack" aria-label="Song versions" tabIndex={0}>
       {versions.map((version) => <fieldset className={`track-version-card${version.isCurrent ? " is-current" : ""}`} key={version.id}>
@@ -4026,7 +4319,7 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
           <span>{activatingVersionId === version.id ? "Saving…" : versionDate(version)}</span>
         </button>
         <button type="button" className="track-version-more" aria-label={`Actions for ${version.originalFileName || version.versionName}`} aria-haspopup="menu" aria-expanded={menuVersionId === version.id} onClick={(event) => { menuAnchorRef.current = event.currentTarget; setMenuVersionId(menuVersionId === version.id ? "" : version.id); }}><DotsThree size={21} weight="bold" /></button>
-        {menuVersionId === version.id && <VersionMenu anchor={menuAnchorRef.current} version={version} index={versions.indexOf(version)} versionCount={versions.length} onClose={() => setMenuVersionId("")} onNotes={undefined} onInfo={undefined} onMove={undefined} onRename={undefined} onRemove={versions.length > 1 && !importing && onRemoveVersion ? () => { setMenuVersionId(""); onRemoveVersion(version, group); } : undefined} onPromote={() => { setMenuVersionId(""); activateVersion(version); }} onReveal={() => { setMenuVersionId(""); invoke("revealManagedFile", { managedFileRef: version.managedFileRef }).catch((error) => setNotice(String(error))); }} />}
+        {menuVersionId === version.id && <VersionMenu anchor={menuAnchorRef.current} version={version} index={versions.indexOf(version)} versionCount={versions.length} onClose={() => setMenuVersionId("")} onNotes={undefined} onInfo={undefined} onMove={undefined} onRename={undefined} onRemove={versions.length > 1 && !importing && onRemoveVersion ? () => { setMenuVersionId(""); onRemoveVersion(version, group); } : undefined} onPromote={() => { setMenuVersionId(""); activateVersion(version); }} onReveal={version.managedFileRef ? () => { setMenuVersionId(""); invoke("revealManagedFile", { managedFileRef: version.managedFileRef }).catch((error) => setNotice(String(error))); } : undefined} />}
       </fieldset>)}
       {importing && <div className="track-version-card is-importing" role="status" aria-live="polite">
         <div className="track-version-select"><strong>{importProgress.fileName || "New version"}</strong><span><ArrowUpRight size={14} /> {displaySize(importProgress.bytesCopied ?? 0)}{importProgress.totalBytes ? ` / ${displaySize(importProgress.totalBytes)}` : ""} · {importProgress.totalBytes && importProgress.bytesCopied >= importProgress.totalBytes ? "Preparing…" : "Importing…"}</span></div>
@@ -4035,7 +4328,7 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
     </section>
     <footer className="track-details-actions">
       {(notice || importProgress?.status === "error") && <p className="track-info-notice" role="status">{notice || importProgress.message}</p>}
-      <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>
+      {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleLogo size={17} weight="fill" /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
       <button className="button button-primary track-details-done" type="button" onClick={onClose}>Done</button>
     </footer>
   </DialogFrame>;
@@ -4097,6 +4390,20 @@ function ProjectEditorPrompt({ project, onClose, onSave }) {
   const [title, setTitle] = useState(project.title);
   const [description, setDescription] = useState(project.description);
   return <DialogFrame titleId="edit-title" onClose={onClose}><button className="modal-close" type="button" onClick={onClose} aria-label="Close project editor"><X size={18} /></button><h2 id="edit-title">Edit project</h2><form onSubmit={(event) => { event.preventDefault(); onSave(title, description); }}><div className="modal-field"><label htmlFor="edit-project-title">Title</label><input id="edit-project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} required /></div><div className="modal-field"><label htmlFor="edit-project-description">Description</label><textarea id="edit-project-description" value={description} onChange={(event) => setDescription(event.target.value)} /></div><button className="button button-primary modal-cta" type="submit">Save <CloudCheck size={14} /></button></form></DialogFrame>;
+}
+
+function AddTracksPrompt({ project, onClose, onChooseFiles, onAppleMusic, onSpotify }) {
+  return <DialogFrame titleId="add-tracks-title" onClose={onClose} className="info-dialog provider-dialog">
+    <button className="modal-close" type="button" onClick={onClose} aria-label="Close add tracks"><X size={18} /></button>
+    <span className="eyebrow">{project.title}</span>
+    <h2 id="add-tracks-title">Add tracks</h2>
+    <p className="dialog-subtitle">Choose audio from your device or add music provider references.</p>
+    <div className="provider-choice-list">
+      <button type="button" onClick={onChooseFiles}><FileAudio size={20} /><span><strong>Audio files</strong><small>Import WAV, MP3, FLAC, AIFF, or M4A</small></span><ArrowUpRight size={15} /></button>
+      {onAppleMusic && <button type="button" onClick={onAppleMusic}><AppleLogo size={20} weight="fill" /><span><strong>Apple Music</strong><small>Search the catalog or add a song, album, or playlist</small></span><ArrowUpRight size={15} /></button>}
+      <button type="button" onClick={onSpotify}><SpotifyLogo size={20} weight="fill" /><span><strong>Spotify link</strong><small>Save a link and open it in Spotify</small></span><ArrowUpRight size={15} /></button>
+    </div>
+  </DialogFrame>;
 }
 
 function ImportPrompt({ project, groupTitle, progress, duplicatePaths, onClose, onChooseFiles, onRetryImport, onImportDuplicates, onSkipDuplicates }) {
