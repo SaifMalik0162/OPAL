@@ -3,7 +3,7 @@ import { VolumePopover } from "../player/VolumePopover.jsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowDown,
+  CaretDown,
   Check,
   DotsThree,
   Info,
@@ -490,9 +490,7 @@ export function ListenSurface({
     <div className="listen-veil" aria-hidden="true" />
     <header className="listen-header">
       <span className="listen-mode">{isPreview ? "Preview" : "Now playing"}</span>
-      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : "Collapse Listen"}>
-        <ArrowDown size={16} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : "Collapse"}</span>
-      </button>
+
     </header>
 
     <div className="listen-stage" data-notes-open={notesOpen || undefined}>
@@ -532,6 +530,9 @@ export function ListenSurface({
     </div>
 
     <footer className="listen-controls">
+      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : "Collapse Listen"}>
+        <CaretDown size={14} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : "Collapse"}</span>
+      </button>
       <div className="listen-transport">
         <div className="listen-primary-transport">
           <button type="button" onClick={() => isPreview ? onBrowsePreview?.(-1) : onPrevious?.()} disabled={!project || !track} title="Previous track" aria-label="Previous track"><SkipBack size={19} weight="fill" /></button>
