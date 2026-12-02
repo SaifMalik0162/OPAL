@@ -2585,7 +2585,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     <div className={`ambient-field${visibleAppearance.themeId === "custom" && visibleBackgroundUrl ? " has-custom-image" : ""}`} aria-hidden="true">
       {visibleAppearance.themeId === "custom" && visibleBackgroundUrl && <img className="appearance-background-image" src={visibleBackgroundUrl} alt="" />}
     </div>
-    <header className="topbar" onMouseDown={handleWindowMouseDown} inert={libraryShowing && listenUiState.carouselSurface.type !== "closed"}>
+    <header className="topbar" onMouseDown={handleWindowMouseDown} inert={libraryShowing && listenUiState.carouselSurface.type === "listen"}>
       <div className="topbar-left"><button className="brand-lockup" type="button" onClick={() => returnToLibrary()} aria-label="Open OPAL library"><img className="brand-mark" src="/opal-mark.png" alt="" /><span className="brand-name">OPAL</span></button>{(import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1") && <span className="development-badge">Development</span>}<div className={`header-search${searchOpen ? " is-open" : ""}`} role="search" onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget) && !query) setSearchOpen(false);
       }} onKeyDown={(event) => {
