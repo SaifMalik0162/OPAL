@@ -1,6 +1,7 @@
+import { AppleMusicIcon } from "./AppleMusicIcon.jsx";
 import { useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AppleLogo, CircleNotch, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { CircleNotch, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { DialogFrame } from "./DialogFrame.jsx";
 import { parseAppleMusicCollectionUrl, parseAppleMusicSongUrl } from "./provider-links.js";
 
@@ -241,7 +242,7 @@ export function AppleMusicLinkDialog({ project, onClose, onAdded }) {
 
   return <DialogFrame titleId="apple-music-link-title" onClose={onClose} className="info-dialog provider-dialog apple-music-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close Apple Music dialog"><X size={18} /></button>
-    <span className="eyebrow"><AppleLogo size={14} weight="fill" /> Apple Music</span>
+    <span className="eyebrow"><AppleMusicIcon size={14} /> Apple Music</span>
     <h2 id="apple-music-link-title">Add Apple Music tracks</h2>
     <p className="dialog-subtitle">OPAL saves catalog references in this project. Playback needs Apple Music access on this device.</p>
     <div className="provider-mode-tabs" role="tablist" aria-label="Apple Music import method">
@@ -300,7 +301,7 @@ function CatalogResults({ results, selectedIds, existingIds, onToggle, onSelectA
       const unavailable = item.durationMs <= 0 || !item.canonicalUrl;
       return <label className={`provider-catalog-row${existing ? " is-existing" : ""}`} key={item.id}>
         <input type="checkbox" checked={existing || selectedIds.has(item.id)} disabled={existing || unavailable} onChange={() => onToggle(item.id)} aria-label={`${item.title}${existing ? ", already in project" : unavailable ? ", unavailable" : ""}`} />
-        {item.artworkUrl ? <img src={item.artworkUrl} alt="" /> : <span className="provider-artwork-placeholder"><AppleLogo size={16} weight="fill" /></span>}
+        {item.artworkUrl ? <img src={item.artworkUrl} alt="" /> : <span className="provider-artwork-placeholder"><AppleMusicIcon size={16} /></span>}
         <span className="provider-catalog-copy"><strong>{item.title}</strong><small>{item.artistName}</small></span>
         <small className="provider-existing-label">{existing ? "Already added" : unavailable ? "Unavailable" : formatDuration(item.durationMs)}</small>
       </label>;

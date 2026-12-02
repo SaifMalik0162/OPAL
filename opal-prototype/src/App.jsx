@@ -19,6 +19,7 @@ import { OnboardingAmbient } from "./OnboardingAmbient.jsx";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { CarouselTrackPreview } from "./CarouselTrackPreview.jsx";
+import { AppleMusicIcon } from "./AppleMusicIcon.jsx";
 import { AppleMusicLinkDialog } from "./AppleMusicLinkDialog.jsx";
 import { SpotifyLinkDialog } from "./SpotifyLinkDialog.jsx";
 import "./provider-tracks.css";
@@ -47,7 +48,6 @@ import { hasActiveOverlay } from "./overlay-coordinator.js";
 import { DialogFrame } from "./DialogFrame.jsx";
 import {
   ArrowsDownUp,
-  AppleLogo,
   ArrowCounterClockwise,
   ArrowLeft,
   ArrowSquareOut,
@@ -288,7 +288,7 @@ function ProviderBadges({ project }) {
   const kinds = [...new Set((project?.tracks ?? []).map((track) => track.source?.kind).filter((kind) => kind === "appleMusic" || kind === "spotifyLink"))];
   if (!kinds.length) return null;
   return <span className="provider-badges" aria-label={`Contains ${kinds.map((kind) => kind === "appleMusic" ? "Apple Music" : "Spotify").join(" and ")} tracks`}>
-    {kinds.map((kind) => <span className={`provider-badge provider-badge-${kind}`} key={kind} title={kind === "appleMusic" ? "Apple Music" : "Spotify"} aria-hidden="true">{kind === "appleMusic" ? <AppleLogo size={12} weight="fill" /> : <SpotifyLogo size={13} weight="fill" />}</span>)}
+    {kinds.map((kind) => <span className={`provider-badge provider-badge-${kind}`} key={kind} title={kind === "appleMusic" ? "Apple Music" : "Spotify"} aria-hidden="true">{kind === "appleMusic" ? <AppleMusicIcon size={12} /> : <SpotifyLogo size={13} weight="fill" />}</span>)}
   </span>;
 }
 
@@ -355,6 +355,11 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timeout = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [compatibilityMode, setCompatibilityMode] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(() => {
@@ -2769,7 +2774,6 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       onClose={() => setAddTracksTarget(null)}
       onChooseFiles={() => { const target = addTracksTarget; setAddTracksTarget(null); void pickLocalAudioFiles(target.projectId, target.groupId); }}
       onAppleMusic={appleMusicAvailable ? () => openAppleMusicLink(addTracksProject.id) : null}
-      onSpotify={() => { setAddTracksTarget(null); setSpotifyLinkProjectId(addTracksProject.id); }}
     />}
     {appleMusicProject && <AppleMusicLinkDialog
       project={appleMusicProject}
@@ -4332,7 +4336,7 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
     </section>
     <footer className="track-details-actions">
       {(notice || importProgress?.status === "error") && <p className="track-info-notice" role="status">{notice || importProgress.message}</p>}
-      {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleLogo size={17} weight="fill" /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
+      {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleMusicIcon size={17} /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
       <button className="button button-primary track-details-done" type="button" onClick={onClose}>Done</button>
     </footer>
   </DialogFrame>;
@@ -4395,16 +4399,15 @@ function ProjectEditorPrompt({ project, onClose, onSave }) {
   return <DialogFrame titleId="edit-title" onClose={onClose}><button className="modal-close" type="button" onClick={onClose} aria-label="Close project editor"><X size={18} /></button><h2 id="edit-title">Edit project</h2><form onSubmit={(event) => { event.preventDefault(); onSave(title, description); }}><div className="modal-field"><label htmlFor="edit-project-title">Title</label><input id="edit-project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} required /></div><div className="modal-field"><label htmlFor="edit-project-description">Description</label><textarea id="edit-project-description" value={description} onChange={(event) => setDescription(event.target.value)} /></div><button className="button button-primary modal-cta" type="submit">Save <CloudCheck size={14} /></button></form></DialogFrame>;
 }
 
-function AddTracksPrompt({ project, onClose, onChooseFiles, onAppleMusic, onSpotify }) {
-  return <DialogFrame titleId="add-tracks-title" onClose={onClose} className="info-dialog provider-dialog">
+function AddTracksPrompt({ project, onClose, onChooseFiles, onAppleMusic }) {
+  return <DialogFrame titleId="add-tracks-title" onClose={onClose} className="info-dialog provider-dialog add-tracks-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close add tracks"><X size={18} /></button>
     <span className="eyebrow">{project.title}</span>
     <h2 id="add-tracks-title">Add tracks</h2>
-    <p className="dialog-subtitle">Choose audio from your device or add music provider references.</p>
+    <p className="dialog-subtitle">From your device or your music library.</p>
     <div className="provider-choice-list">
-      <button type="button" onClick={onChooseFiles}><FileAudio size={20} /><span><strong>Audio files</strong><small>Import WAV, MP3, FLAC, AIFF, or M4A</small></span><ArrowUpRight size={15} /></button>
-      {onAppleMusic && <button type="button" onClick={onAppleMusic}><AppleLogo size={20} weight="fill" /><span><strong>Apple Music</strong><small>Search the catalog or add a song, album, or playlist</small></span><ArrowUpRight size={15} /></button>}
-      <button type="button" onClick={onSpotify}><SpotifyLogo size={20} weight="fill" /><span><strong>Spotify link</strong><small>Save a link and open it in Spotify</small></span><ArrowUpRight size={15} /></button>
+      <button type="button" className="provider-choice-audio" onClick={onChooseFiles}><span className="provider-choice-icon"><FileAudio size={22} weight="light" /></span><span className="provider-choice-copy"><strong>Audio files</strong><small>Import WAV, MP3, FLAC, AIFF or M4A</small></span><ArrowUpRight className="provider-choice-arrow" size={16} /></button>
+      {onAppleMusic && <button type="button" onClick={onAppleMusic}><span className="provider-choice-icon provider-choice-icon-apple"><AppleMusicIcon size={34} /></span><span className="provider-choice-copy"><span className="provider-choice-title"><strong>Apple Music</strong><span className="provider-experimental">Experimental</span></span><small>Search or link a song, album or playlist</small></span><ArrowUpRight className="provider-choice-arrow" size={16} /></button>}
     </div>
   </DialogFrame>;
 }
