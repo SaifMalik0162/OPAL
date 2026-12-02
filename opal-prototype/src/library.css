@@ -1313,6 +1313,10 @@
 
   .opal-app[data-view="library"] .sleeve.is-selected .library-sleeve-face {
     background:
+      radial-gradient(ellipse 12% 52% at 0% 39%, color-mix(in srgb, var(--text-overlay-ink) 28%, transparent), transparent 100%),
+      radial-gradient(ellipse 12% 46% at 100% 42%, color-mix(in srgb, var(--text-overlay-ink) 16%, transparent), transparent 100%),
+      radial-gradient(ellipse 42% 19% at 3% 78%, color-mix(in srgb, var(--text-overlay-ink) 24%, transparent), transparent 100%),
+      radial-gradient(ellipse 42% 20% at 99% 81%, color-mix(in srgb, var(--text-overlay-ink) 18%, transparent), transparent 100%),
       radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--text-overlay-ink) 12%, transparent), transparent 58%),
       linear-gradient(145deg, color-mix(in srgb, var(--text-overlay-ink) 37%, transparent), color-mix(in srgb, var(--lavender) 25%, transparent));
   }

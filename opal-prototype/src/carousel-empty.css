@@ -1,16 +1,33 @@
 /* The empty sleeves carry OPAL's orb and orbit, with the create sleeve in full light. */
 .opal-app[data-view="library"] .sleeve.sleeve-placeholder .library-sleeve-face.sleeve-empty-face {
-  --rim-light: .35;
+  --rim-light: .25;
+  --empty-sleeve-tint: color-mix(in srgb, var(--night) 88%, var(--opal-accent));
   border-color: color-mix(in srgb, var(--text-overlay-ink) 17%, transparent);
-  background: linear-gradient(155deg, color-mix(in srgb, var(--opal-accent) 8%, var(--night-soft)), var(--night));
+  background:
+    radial-gradient(ellipse 19% 56% at 0% 33%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 10%, transparent), transparent 100%),
+    radial-gradient(ellipse 15% 51% at 100% 52%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 6%, transparent), transparent 100%),
+    radial-gradient(ellipse 58% 25% at 3% 78%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 8%, transparent), transparent 100%),
+    radial-gradient(ellipse 46% 17% at 97% 95%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 6%, transparent), transparent 100%),
+    linear-gradient(157deg, var(--night-soft), var(--empty-sleeve-tint));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-overlay-ink) 9%, transparent), 0 22px 45px color-mix(in srgb, var(--surface-inset-ink) 24%, transparent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 .opal-app[data-view="library"] .sleeve.sleeve-placeholder.is-create .library-sleeve-face.sleeve-empty-face {
-  --rim-light: .7;
+  --rim-light: .48;
+  --empty-sleeve-tint: color-mix(in srgb, var(--night) 82%, var(--opal-accent));
   border-color: color-mix(in srgb, var(--opal-accent-bright) 36%, transparent);
-  background: radial-gradient(ellipse at 15% 0%, color-mix(in srgb, var(--text-overlay-ink) 8%, transparent), transparent 70%), linear-gradient(150deg, var(--surface-raised), var(--glass-strong)), var(--night);
+  /* Match the project sleeve's reflected edges, at a quieter intensity.
+     Light themes supply a white rim; dark themes use their overlay ink. */
+  background:
+    radial-gradient(ellipse 19% 56% at 0% 33%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 22%, transparent), transparent 100%),
+    radial-gradient(ellipse 15% 51% at 100% 52%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 12%, transparent), transparent 100%),
+    radial-gradient(ellipse 58% 25% at 3% 78%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 18%, transparent), transparent 100%),
+    radial-gradient(ellipse 46% 17% at 97% 95%, color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 12%, transparent), transparent 100%),
+    linear-gradient(154deg, var(--night-soft) 16%, var(--empty-sleeve-tint) 71%, var(--night));
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--rim-ink, var(--text-overlay-ink)) 16%, transparent),
+    inset 0 -2px 3px color-mix(in srgb, var(--opal-accent) 14%, transparent),
+    0 22px 45px color-mix(in srgb, var(--surface-inset-ink) 24%, transparent);
 }
 .sleeve-empty-action { display: block; width: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--ivory); cursor: pointer; }
 .sleeve-empty-action:disabled { cursor: default; }
