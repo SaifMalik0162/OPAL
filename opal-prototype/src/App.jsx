@@ -3247,7 +3247,7 @@ function ProjectArtwork({ title, artwork, nativeAvailable, onChange }) {
   </div>;
 }
 
-function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteText, noteStatus, nativeAvailable, onNoteChange, onFlushNotes, momentTrack, selectedMomentId, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved }) {
+function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, notePicker, noteText, noteStatus, nativeAvailable, onNoteChange, onFlushNotes, momentTrack, selectedMomentId, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved }) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = noteText.length > 220 || noteText.split(/\r?\n/).length > 3;
 
@@ -3261,7 +3261,7 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteT
   return <>
     <aside className="notes-panel glass">
       <div className="notes-heading">
-        <div><h2>Notes</h2><span className="notes-context">{noteLabel}</span></div>
+        <div><h2>Notes</h2>{notePicker}</div>
         <span className={`notes-state is-${noteStatus}`} aria-live="polite">{noteStatus === "saving" ? "Saving" : noteStatus === "error" ? "Couldn’t save" : <><Check size={12} />Saved</>}</span>
       </div>
       <textarea key={`${projectId}:${noteContextId}`} className="notes-preview-input" rows={4} aria-label={`${noteLabel} notes`} placeholder="A thought to keep with this project…" value={noteText} onChange={(event) => onNoteChange(event.target.value)} disabled={!nativeAvailable} />
@@ -3589,16 +3589,15 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
           })}</div>
         </section>}
         {section === "notes" && <section className="project-detail-pane" aria-label="Project notes and moments">
-          <label className="project-note-picker">
-            <span>Notes for</span>
-            <select value={noteTargetId ?? ""} onChange={(event) => onNoteTargetChange(event.target.value || null)}>
-              <option value="">Project</option>
-              {groups.map((group) => <optgroup key={group.id} label={group.title}>
-                {group.versions.map((version) => <option key={version.id} value={version.id}>{group.title} · {version.versionName}</option>)}
-              </optgroup>)}
-            </select>
-          </label>
           <ProjectNotesPanel
+            notePicker={<label className="project-note-picker">
+              <select aria-label="Notes for" value={noteTargetId ?? ""} onChange={(event) => onNoteTargetChange(event.target.value || null)}>
+                <option value="">Project</option>
+                {groups.map((group) => <optgroup key={group.id} label={group.title}>
+                  {group.versions.map((version) => <option key={version.id} value={version.id}>{group.title} · {version.versionName}</option>)}
+                </optgroup>)}
+              </select>
+            </label>}
             project={project}
             projectId={project.id}
             noteContextId={noteTargetId ?? "project"}
