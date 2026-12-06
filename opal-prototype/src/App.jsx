@@ -2431,6 +2431,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }, []);
 
   const changeCarouselSurface = useCallback((surface, projectId, launch) => {
+    // The card that launched a surface is authoritative, including after a
+    // short carousel has moved through its empty slots.
+    if (surface !== "closed") setSelectedId(projectId);
     if (surface === "closed") {
       dispatchListenUi({ type: "CLOSE_CAROUSEL_SURFACE", projectId });
     } else if (surface === "listen") {
@@ -2648,7 +2651,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView key={selectedProject.id} project={selectedProject} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView key={selectedProject.id} project={selectedProject} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -2757,7 +2760,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     )}
     {IS_DEVELOPMENT_BUILD && updateCardPreviewOpen && <UpdateDialog
       preview
-      update={{ version: WHATS_NEW_RELEASE.version, body: "A new way to listen, notes right on the sleeve, and a more adaptive library and player." }}
+      update={{ version: WHATS_NEW_RELEASE.version, body: WHATS_NEW_RELEASE.summary }}
       appVersion={APP_VERSION}
       status="available"
       progress={{ received: 0, total: 0 }}
@@ -2856,7 +2859,7 @@ function LibraryEmpty({ query, onCreateProject, onClearSearch }) {
   </div>;
 }
 
-function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects, selectedId, query, trackMatches, onOpenProject, onCreateProject, onClearSearch, onStep, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, carouselSurface, onCarouselSurfaceChange, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes }) {
+function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects, selectedId, query, trackMatches, onOpenProject, onCreateProject, onClearSearch, onStep, onProjectSelect, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, carouselSurface, onCarouselSurfaceChange, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes }) {
   if (loading) return <section className="library-screen view-stack loading-library"><div className="library-loading glass"><CircleNotch size={23} weight="thin" /></div></section>;
   if (layout === "grid") return <LibraryGrid
     projects={visibleProjects}
@@ -2881,6 +2884,7 @@ function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects
     onOpenProject={onOpenProject}
     onCreateProject={onCreateProject}
     onStep={onStep}
+    onProjectSelect={onProjectSelect}
     onPlayTrack={onPlayTrack}
     onAddTracks={onAddTracks}
     playingProjectId={playingProjectId}
@@ -2897,7 +2901,7 @@ function LibraryView({ layout, dropTargetKey, loading, projects: visibleProjects
   />;
 }
 
-function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, onOpenProject, onCreateProject, onStep, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, surface, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes, onSurfaceChange }) {
+function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, onOpenProject, onCreateProject, onStep, onProjectSelect, onPlayTrack, onAddTracks, playingProjectId, playingTrackId, playbackState, progress, surface, listenState, noteManager, preferredNoteTargetId, nativeAvailable, onFlushNotes, onSurfaceChange }) {
   const count = projects.length;
   const selectedIndex = Math.max(0, projects.findIndex((project) => project.id === selectedId));
   const [position, setPosition] = useState({ index: selectedIndex, cursor: selectedIndex });
@@ -2986,7 +2990,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
 
     orbit.addEventListener("wheel", handleWheel, { passive: false });
     return () => orbit.removeEventListener("wheel", handleWheel);
-  }, [count, onStep, notesOpen]);
+  }, [count, cursor, onStep, onProjectSelect, notesOpen]);
 
   useLayoutEffect(() => {
     if (previewOpen) {
@@ -3022,8 +3026,14 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
       orbit.focus({ preventScroll: true });
     }
     directionRef.current = direction;
-    if (count < 5) setPosition((current) => ({ ...current, cursor: current.cursor + direction }));
-    else onStep(direction);
+    if (count < 5) {
+      const nextCursor = cursor + direction;
+      setPosition({ ...position, cursor: nextCursor });
+      const nextProject = projects[((nextCursor % ringSize) + ringSize) % ringSize];
+      // Keep the app selection in sync with the visible card. Otherwise its
+      // surface guard immediately closes Notes/Tracks for the newly centred card.
+      if (nextProject) onProjectSelect(nextProject.id);
+    } else onStep(direction);
   }
 
   function handlePointerDown(event) {
@@ -3482,10 +3492,12 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
               {projectActionsOpen && <div id={`project-actions-${project.id}`} className="project-actions-menu glass" role="group" aria-label="Project actions">
                 {SEQUENCE_ROOM_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onOpenSequence)}><Queue size={16} />Sequence room</button>}
                 {CAPSULES_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onCreateCapsule)}><ShareNetwork size={16} />Make capsule</button>}
+                {IS_DEVELOPMENT_BUILD && <>
                 <span className="project-actions-divider" />
                 <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Create a portable package for OPAL on iPhone" : "Project packages require the installed OPAL desktop app"} onClick={() => runProjectAction(onExportPackage)}><Export size={16} />Send to iPhone</button>
                 <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Import timestamped moments from OPAL on iPhone" : "Review imports require the installed OPAL desktop app"} onClick={() => runProjectAction(onImportReview)}><ArrowSquareOut size={16} />Import phone review</button>
                 <span className="project-actions-divider" />
+                </>}
                 <button type="button" className={`project-sort-trigger${projectSortOpen ? " is-open" : ""}`} onClick={() => setProjectSortOpen((open) => !open)} aria-expanded={projectSortOpen}><ArrowsDownUp size={16} /><span>Sort</span>{projectSortOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}</button>
                 {projectSortOpen && <div className="project-sort-options" role="group" aria-label="Sort project tracks">
                   {[["manual", "Manual"], ["alphabetical", "Alphabetical"], ["fileCreated", "Date created"], ["fileModified", "Date modified"]].map(([mode, label]) => <button type="button" key={mode} aria-pressed={trackSortMode === mode} onClick={() => sortGroups(mode)}>{trackSortMode === mode ? <Check size={15} /> : <span className="project-sort-check-spacer" />}<span>{label}</span></button>)}
