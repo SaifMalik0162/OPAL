@@ -348,7 +348,7 @@
 .listen-primary-transport > button,
 .listen-transport-right > button { position: relative; }
 
-.listen-transport button:not(.volume-mute) {
+.listen-transport button:not(.volume-mute, .moment-marker) {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -364,15 +364,29 @@
   transition: transform .15s ease, background .15s ease, border-color .15s ease, color .15s ease;
 }
 
-.listen-transport button:not(.volume-mute):hover,
-.listen-transport button:not(.volume-mute).is-on { border-color: color-mix(in srgb, var(--text-overlay-ink, #fff) 20%, transparent); color: var(--ivory, #f7f4ff); background: color-mix(in srgb, var(--text-overlay-ink, #fff) 12%, transparent); }
-.listen-transport button:not(.volume-mute):active { transform: scale(.95); }
-.listen-transport button:not(.volume-mute):disabled { opacity: .4; cursor: not-allowed; }
+.listen-transport button:not(.volume-mute, .moment-marker):hover,
+.listen-transport button:not(.volume-mute, .moment-marker).is-on { border-color: color-mix(in srgb, var(--text-overlay-ink, #fff) 20%, transparent); color: var(--ivory, #f7f4ff); background: color-mix(in srgb, var(--text-overlay-ink, #fff) 12%, transparent); }
+.listen-transport button:not(.volume-mute, .moment-marker):active { transform: scale(.95); }
+.listen-transport button:not(.volume-mute, .moment-marker):disabled { opacity: .4; cursor: not-allowed; }
 .listen-surface .moment-marker-group { display: grid; width: auto; min-width: 18px; height: 18px; top: 50%; bottom: auto; padding: 0 4px; place-items: center; border-radius: 99px; color: #241f32; background: color-mix(in srgb, var(--lavender-bright, #d5caff) 92%, white); font-size: 9px; font-weight: 700; line-height: 1; transform: translate(-50%, -50%); }
-.listen-surface .moment-marker:not(.moment-marker-group) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-overlay-ink, #fff) 18%, transparent); opacity: .76; }
+/* Match the main player's compact markers, independent of transport buttons. */
+.listen-surface .moment-marker:not(.moment-marker-group) {
+  top: 0;
+  bottom: auto;
+  width: 7px;
+  min-width: 7px;
+  min-height: 0;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  box-shadow: none;
+  opacity: .78;
+}
 .listen-surface .moment-marker:not(.moment-marker-group):hover,
 .listen-surface .moment-marker:not(.moment-marker-group):focus-visible,
-.listen-surface .moment-marker:not(.moment-marker-group).is-selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-overlay-ink, #fff) 22%, transparent), 0 0 12px var(--moment-glow, color-mix(in srgb, var(--lavender) 58%, transparent)); opacity: 1; }
+.listen-surface .moment-marker:not(.moment-marker-group).is-selected { width: 7px; box-shadow: 0 0 8px var(--moment-glow, color-mix(in srgb, var(--text-overlay-ink) 70%, transparent)); opacity: 1; }
+.listen-surface .moment-marker.is-resolved:not(:hover, :focus-visible, .is-selected) { opacity: .48; }
 .listen-surface .moment-marker-group:hover,
 .listen-surface .moment-marker-group:focus-visible,
 .listen-surface .moment-marker-group.is-selected { width: auto; min-width: 21px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-overlay-ink, #fff) 25%, transparent), 0 0 14px var(--lavender, #c2b2ed); }
@@ -387,7 +401,7 @@
 .listen-primary-play-glyph { translate: 1px 0; }
 .listen-transport button.listen-primary-play:hover { background-color: color-mix(in srgb, var(--text-overlay-ink, #fff) 12%, transparent); }
 .listen-transport button:focus-visible { outline: 2px solid var(--listen-deck-focus); outline-offset: 2px; }
-.listen-transport button:not(:disabled):active { box-shadow: inset 0 2px 4px var(--listen-deck-shadow); }
+.listen-transport button:not(:disabled, .moment-marker):active { box-shadow: inset 0 2px 4px var(--listen-deck-shadow); }
 
 .listen-utility-panel {
   position: absolute;
@@ -548,7 +562,7 @@
 [data-appearance-scheme="light"] .listen-duration-fallback,
 [data-appearance-scheme="light"] .listen-empty-state p { color: rgba(48,37,61,.66); }
 [data-appearance-scheme="light"] .listen-collapse,
-[data-appearance-scheme="light"] .listen-transport button:not(.volume-mute) { color: #423551; }
+[data-appearance-scheme="light"] .listen-transport button:not(.volume-mute, .moment-marker) { color: #423551; }
 [data-appearance-scheme="light"] .listen-controls {
   --listen-deck-rim: #ffffffb8;
   --listen-deck-shadow: #3a284b25;
@@ -585,7 +599,7 @@
   .listen-primary-transport,
   .listen-transport-right { min-height: 44px; }
   .listen-transport-side { gap: 0; }
-  .listen-transport button:not(.volume-mute) { min-width: 32px; min-height: 36px; padding-inline: 4px; }
+  .listen-transport button:not(.volume-mute, .moment-marker) { min-width: 32px; min-height: 36px; padding-inline: 4px; }
   .listen-primary-transport { gap: 0; }
   .listen-transport button.listen-primary-play { width: 44px; height: 44px; }
   .listen-waveform-row { --listen-time-gutter: 29px; gap: 0; padding-inline: 3px; }
@@ -655,8 +669,8 @@
   .listen-surface[data-transition="opening"],
   .listen-surface[data-transition="closing"] { animation-timing-function: linear; animation-duration: 90ms; }
   .listen-collapse,
-  .listen-transport button:not(.volume-mute) { transition: none; }
-  .listen-transport button:not(.volume-mute):active { transform: none; }
+  .listen-transport button:not(.volume-mute, .moment-marker) { transition: none; }
+  .listen-transport button:not(.volume-mute, .moment-marker):active { transform: none; }
 }
 
 .listen-atmosphere {

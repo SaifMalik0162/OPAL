@@ -395,7 +395,7 @@ export function ListenSurface({
   }
 
   function openMomentComposer(timeMs = displayElapsedMs, trigger) {
-    if (isPreview || !project || !track) return;
+    if (!project || !track || !displayDurationMs) return;
     if (trigger) utilityTriggerRef.current = trigger;
     setMomentTarget({ projectId: project.id, trackId: track.id, projectSnapshot: project, trackSnapshot: track, timeMs: clampPreviewPosition(timeMs, displayDurationMs) });
     setMomentStatus("");
@@ -486,9 +486,17 @@ export function ListenSurface({
       if (header && event.clientY <= header.getBoundingClientRect().bottom) onWindowMouseDown?.(event);
     }}
     onKeyDown={(event) => {
-      if (event.key !== " " || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
         || childDialogOpen || utility?.type && utility.type !== "closed"
-        || event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+        || event.target.closest("input:not([type='range']), textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+      if (event.key.toLowerCase() === "m") {
+        if (event.repeat || !project || !track || !displayDurationMs) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openMomentComposer(displayElapsedMs, document.activeElement);
+        return;
+      }
+      if (event.key !== " " || event.target.closest("input")) return;
       event.preventDefault();
       if (event.repeat || !project || !track || (!isPreview && playbackState === "loading")) return;
       if (isPreview) onPlayDisplayed?.(project, track, displayElapsedMs);
@@ -569,7 +577,7 @@ export function ListenSurface({
             onSelectMoment={notesOpen ? undefined : (moment, trigger) => openMomentReader(moment, trigger)}
             onSelectMomentGroup={notesOpen ? undefined : (group, trigger) => openMomentReader(group, trigger)}
             onChange={handlePositionChange}
-            onCreateMoment={isPreview || notesOpen ? undefined : (timeMs, trigger) => openMomentComposer(timeMs, trigger)}
+            onCreateMoment={notesOpen ? undefined : (timeMs, trigger) => openMomentComposer(timeMs, trigger)}
             formatTime={formatListenTime}
           /> : <div className="listen-waveform-placeholder" role="status">No track selected</div>}
         </div>
@@ -650,7 +658,7 @@ export function ListenSurface({
         </small></span><button type="button" onClick={cancelMomentComposer} aria-label="Cancel moment" disabled={savingMoment}><X size={16} /></button></header>
         {!momentTargetExists && <p className="listen-moment-target-warning" role="status">This track is no longer in the library. Your note stays here.</p>}
         <textarea ref={momentTextareaRef} value={momentDraft} onChange={(event) => setMomentDraft(event.target.value)} placeholder="What do you want to remember?" aria-label="Moment note" />
-        <footer><span role="status">{momentStatus || "Timestamp captured · playback keeps going"}</span><div><button type="button" className="listen-utility-cancel" onClick={cancelMomentComposer} disabled={savingMoment}>Cancel</button><button type="button" onClick={saveMoment} disabled={savingMoment || !momentTarget}>{savingMoment ? "Saving…" : momentStatus ? "Retry save" : "Save moment"}<Check size={14} /></button></div></footer>
+        <footer><span role="status">{momentStatus}</span><div><button type="button" className="listen-utility-cancel" onClick={cancelMomentComposer} disabled={savingMoment}>Cancel</button><button type="button" onClick={saveMoment} disabled={savingMoment || !momentTarget}>{savingMoment ? "Saving…" : momentStatus ? "Retry save" : "Save moment"}<Check size={14} /></button></div></footer>
       </ListenUtilityLayer>}
 
       {utility?.type === "moment-reader" && momentReaderTrack && <ListenUtilityLayer className="listen-utility-panel listen-moment-reader" role="region" ariaLabel={`Moments on ${momentReaderTrack.title}`} onEscape={closeUtility}>
@@ -674,7 +682,7 @@ export function ListenSurface({
         <div className="listen-options">
           <button type="button" onClick={onToggleShuffle} aria-pressed={shuffleEnabled}><Shuffle size={16} />{shuffleEnabled ? "Shuffle on" : "Shuffle off"}</button>
           <button type="button" onClick={onToggleRepeat}>{repeatMode === "track" ? <RepeatOnce size={16} /> : <Repeat size={16} />}{repeatLabel}</button>
-          <button type="button" onClick={() => openMomentComposer()} disabled={!project || !track || !displayDurationMs || isPreview}><NotePencil size={16} />{isPreview ? "Play to add a moment" : "Add moment"}</button>
+          <button type="button" onClick={() => openMomentComposer()} disabled={!project || !track || !displayDurationMs} title="Add a moment at the playhead (M)" aria-keyshortcuts="M"><NotePencil size={16} />Add moment</button>
         </div>
         <button type="button" className="listen-overflow-details" onClick={() => { if (project && track) onOpenTrackDetails?.(project, track); }} disabled={!project || !track}><Info size={16} /><span>Track details</span><small>File metadata and versions</small></button>
       </ListenUtilityLayer>}
