@@ -284,14 +284,6 @@ function openProviderUrl(url) {
   }
 }
 
-function ProviderBadges({ project }) {
-  const kinds = [...new Set((project?.tracks ?? []).map((track) => track.source?.kind).filter((kind) => kind === "appleMusic" || kind === "spotifyLink"))];
-  if (!kinds.length) return null;
-  return <span className="provider-badges" aria-label={`Contains ${kinds.map((kind) => kind === "appleMusic" ? "Apple Music" : "Spotify").join(" and ")} tracks`}>
-    {kinds.map((kind) => <span className={`provider-badge provider-badge-${kind}`} key={kind} title={kind === "appleMusic" ? "Apple Music" : "Spotify"} aria-hidden="true">{kind === "appleMusic" ? <AppleMusicIcon size={12} /> : <SpotifyLogo size={13} weight="fill" />}</span>)}
-  </span>;
-}
-
 function sequenceTransition(project, fromTrack, toTrack) {
   const fromGroupId = trackGroupId(fromTrack);
   const toGroupId = trackGroupId(toTrack);
@@ -2835,7 +2827,6 @@ function LibraryGrid({ projects, selectedId, dropTargetKey, query, trackMatches,
           >
             <button className="project-card-open" type="button" onClick={openProject} data-grid-project={project.id} aria-label={`Open ${project.title}`} aria-current={project.id === selectedId || undefined}>
               <img src={project.artwork} alt="" />
-              <ProviderBadges project={project} />
             </button>
           </div>
           <div className="project-card-meta">
