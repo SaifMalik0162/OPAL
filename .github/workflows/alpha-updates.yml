@@ -81,6 +81,9 @@ jobs:
           workspaces: opal-prototype/src-tauri -> target
       - run: npm ci
         working-directory: opal-prototype
+      - name: Test MusicKit token recovery
+        run: node --test tests/apple-music-token.test.mjs
+        working-directory: opal-prototype
       - name: Import Developer ID signing certificate
         shell: bash
         env:

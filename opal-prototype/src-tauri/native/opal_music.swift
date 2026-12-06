@@ -57,6 +57,17 @@ private final class SnapshotStore: @unchecked Sendable {
 private let snapshotStore = SnapshotStore()
 
 @available(macOS 14.0, *)
+func prepareMusicDeveloperToken(using provider: any MusicDeveloperTokenProvider = MusicDataRequest.tokenProvider) async throws {
+    do {
+        _ = try await provider.developerToken(options: [])
+    } catch MusicTokenRequestError.developerTokenRequestFailed {
+        // MusicKit caches failed lookups too. Allow a corrected App Service
+        // registration to recover without repeatedly returning the cached error.
+        _ = try await provider.developerToken(options: .ignoreCache)
+    }
+}
+
+@available(macOS 14.0, *)
 @MainActor
 private final class MusicKitService {
     static let shared = MusicKitService()
@@ -392,14 +403,14 @@ private final class MusicKitService {
     }
 
     private func ensureAuthorized() async throws {
-        guard MusicAuthorization.currentStatus == .authorized else {
+        if MusicAuthorization.currentStatus != .authorized {
             let status = await MusicAuthorization.request()
             snapshotStore.update { $0.authorization = status.rawValue }
             guard status == .authorized else {
                 throw MusicKitBridgeError.authorizationDenied
             }
-            return
         }
+        try await prepareMusicDeveloperToken()
     }
 
     private func refreshSubscription() async {

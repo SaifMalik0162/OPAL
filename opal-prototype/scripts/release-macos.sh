@@ -42,6 +42,10 @@ VERSION="$(node -p 'require("./package.json").version')"
 export OPAL_BUILD_COMMIT="${OPAL_BUILD_COMMIT:-$(git rev-parse HEAD)}"
 export VITE_OPAL_BUILD_COMMIT="$OPAL_BUILD_COMMIT"
 
+# MusicKit automatic token generation requires the MusicKit App Service on the
+# explicit com.opal.library App ID in the signing team's Apple Developer account.
+# Enabling it for com.opal.library.development does not cover this release ID.
+# A valid Developer ID signature and notarization alone do not enable MusicKit.
 if [[ "$IS_SIGNED" == "1" ]]; then
   : "${APPLE_SIGNING_IDENTITY:?Set APPLE_SIGNING_IDENTITY to a Developer ID Application certificate name.}"
   : "${TAURI_SIGNING_PRIVATE_KEY:?Set TAURI_SIGNING_PRIVATE_KEY for signed updater artifacts.}"
