@@ -1,38 +1,36 @@
 import React from "react";
-import { ArrowUpRight, FileAudio, Headphones, NotePencil, SlidersHorizontal } from "@phosphor-icons/react";
+import { Headphones, NotePencil, Play, SlidersHorizontal, SquaresFour } from "@phosphor-icons/react";
 import { AppleMusicIcon } from "./AppleMusicIcon.jsx";
+import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.5",
-  label: "Alpha 5.5",
+  version: "0.1.0-alpha.5.6",
+  label: "Alpha 5.6",
+  summary: "A small update to fix a few things from 5.5.",
 };
 
 const highlights = [
-  { Icon: AppleMusicIcon, title: "Apple Music", detail: "Add songs, albums and playlists to your projects on macOS.", note: "MORE SOURCES SOON, and hopefully Apple Music on Windows. Probably no Spotify integration sadly." },
-  { Icon: Headphones, title: "Listen, refined", detail: "More movement, a centered player and floating notes." },
-  { Icon: NotePencil, title: "Notes & Moments", detail: "An updated layout for project notes and saved moments." },
-  { Icon: SlidersHorizontal, title: "The little things", detail: "Refreshed settings, more consistent cards and fullscreen waveform fixes." },
+  { Icon: SquaresFour, title: "Carousel buttons", detail: "Fixed Notes, Tracks and Listen opening inconsistently." },
+  { Icon: AppleMusicIcon, title: "Apple Music", detail: "Fixed searches and imports failing in the macOS release." },
+  { Icon: NotePencil, title: "Moments in Listen", detail: "Fixed oversized markers. Press M to add a moment." },
+  { Icon: SlidersHorizontal, title: "iPhone options", detail: "Hid the transfer options until the mobile app is ready." },
 ];
 
 function ReleasePreview() {
   return <div className="whats-new-art-panel" aria-hidden="true">
     <span className="whats-new-art-brand"><img src="/opal-mark.png" alt="" />OPAL</span>
-    <div className="whats-new-source-preview">
-      <div className="whats-new-source-light" />
-      <div className="whats-new-source-emblem"><AppleMusicIcon size={62} /></div>
-      <div className="whats-new-add-preview">
-        <span className="whats-new-add-title">Add tracks</span>
-        <div className="whats-new-source-row whats-new-source-files">
-          <FileAudio size={23} weight="light" />
-          <span><strong>Audio files</strong><small>From your device</small></span>
-          <ArrowUpRight size={14} />
+    <div className="whats-new-listen-preview">
+      <img className="whats-new-preview-artwork" src={DEFAULT_COVER_ARTWORK} alt="" />
+      <span className="whats-new-preview-title"><Headphones size={15} />Listen</span>
+      <div className="whats-new-preview-player">
+        <span className="whats-new-preview-play"><Play size={13} weight="fill" /></span>
+        <div className="whats-new-preview-waveform">
+          {Array.from({ length: 36 }, (_, index) => <span key={index} style={{ height: `${24 + (index * 17) % 69}%` }} />)}
+          <i className="whats-new-preview-moment" style={{ left: "28%" }} />
+          <i className="whats-new-preview-moment" style={{ left: "72%" }} />
         </div>
-        <div className="whats-new-source-row whats-new-source-apple">
-          <AppleMusicIcon size={30} />
-          <span><span className="whats-new-source-name"><strong>Apple Music</strong><span className="whats-new-experimental">Experimental</span></span><small>Search or link a song, album or playlist</small></span>
-          <ArrowUpRight size={14} />
-        </div>
+        <NotePencil size={14} />
       </div>
     </div>
   </div>;
@@ -42,11 +40,12 @@ export function WhatsNew({ onClose }) {
   return <div className="whats-new-layout">
     <ReleasePreview />
     <div className="whats-new-copy">
-      <span className="whats-new-kicker">What’s new</span>
+      <span className="whats-new-kicker">What’s new · Bug fixes</span>
       <h2 id="whats-new-title"><em>{WHATS_NEW_RELEASE.label}</em></h2>
-      <ul className="whats-new-highlights">{highlights.map(({ Icon, title, detail, note }) => <li key={title}>
+      <p className="whats-new-summary">{WHATS_NEW_RELEASE.summary}</p>
+      <ul className="whats-new-highlights">{highlights.map(({ Icon, title, detail }) => <li key={title}>
         <span className="whats-new-icon"><Icon size={17} aria-hidden="true" /></span>
-        <span><strong>{title}</strong><small>{detail}</small>{note && <small className="whats-new-source-note">{note}</small>}</span>
+        <span><strong>{title}</strong><small>{detail}</small></span>
       </li>)}</ul>
       <footer className="whats-new-footer"><button type="button" className="button button-primary" onClick={onClose}>Done</button></footer>
     </div>

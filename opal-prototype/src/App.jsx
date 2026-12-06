@@ -2760,7 +2760,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     )}
     {IS_DEVELOPMENT_BUILD && updateCardPreviewOpen && <UpdateDialog
       preview
-      update={{ version: WHATS_NEW_RELEASE.version, body: "A new way to listen, notes right on the sleeve, and a more adaptive library and player." }}
+      update={{ version: WHATS_NEW_RELEASE.version, body: WHATS_NEW_RELEASE.summary }}
       appVersion={APP_VERSION}
       status="available"
       progress={{ received: 0, total: 0 }}
