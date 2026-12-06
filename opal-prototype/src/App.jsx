@@ -2725,6 +2725,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       onNext={playNext}
       onBrowsePreview={browseListenPreview}
       onPreviewSeek={updateListenPreviewSeek}
+      onWindowMouseDown={handleWindowMouseDown}
       onPlaybackSeek={seekPlayback}
       onToggleShuffle={toggleShuffle}
       onToggleRepeat={cycleRepeatMode}

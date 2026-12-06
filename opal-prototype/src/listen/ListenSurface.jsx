@@ -113,6 +113,7 @@ export function ListenSurface({
   nativeAvailable,
   childDialogOpen = false,
   onClose,
+  onWindowMouseDown,
   onOpened,
   onClosed,
   onPlayDisplayed,
@@ -480,6 +481,10 @@ export function ListenSurface({
     aria-modal="true"
     aria-labelledby="listen-track-title"
     tabIndex={-1}
+    onMouseDown={(event) => {
+      const header = surfaceRef.current?.querySelector(".listen-header");
+      if (header && event.clientY <= header.getBoundingClientRect().bottom) onWindowMouseDown?.(event);
+    }}
     onKeyDown={(event) => {
       if (event.key !== " " || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
         || childDialogOpen || utility?.type && utility.type !== "closed"
@@ -499,10 +504,7 @@ export function ListenSurface({
       {project?.artwork && <img src={project.artwork} alt="" />}
     </div>
     <div className="listen-veil" aria-hidden="true" />
-    <header className="listen-header">
-      <span className="listen-mode">{isPreview ? "Preview" : "Now playing"}</span>
-
-    </header>
+    <div className="listen-header" aria-hidden="true" />
 
     <div className="listen-stage" data-notes-open={notesOpen || undefined}>
     <main className="listen-main" inert={notesOpen} aria-hidden={notesOpen || undefined}>
