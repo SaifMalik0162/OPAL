@@ -3,8 +3,8 @@ import { ArrowsOut, DotsThree, Headphones, ListBullets, MagnifyingGlass, NotePen
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.4",
-  label: "Alpha 5.4",
+  version: "0.1.0-alpha.5.5",
+  label: "Alpha 5.5",
 };
 
 const highlights = [
