@@ -649,37 +649,6 @@
   cursor: progress;
 }
 
-.settings-appearance-action {
-  display: grid !important;
-  grid-template-columns: 20px 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 9px !important;
-  row-gap: 3px !important;
-  padding: 10px !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 12px !important;
-  background: color-mix(in srgb, var(--text-overlay-ink) 5%, transparent) !important;
-  color: var(--ivory) !important;
-  text-align: left;
-}
-
-.settings-appearance-action svg {
-  grid-row: 1 / span 2;
-  align-self: center;
-  color: var(--lavender) !important;
-}
-
-.settings-appearance-action span {
-  grid-column: 2;
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.settings-appearance-action:hover {
-  border-color: var(--accent-outline) !important;
-  background: var(--accent-wash) !important;
-}
-
 @supports not ((backdrop-filter: blur(18px))) {
   .appearance-dialog,
   .profile-popover,
@@ -807,10 +776,10 @@
   border-color: color-mix(in srgb, var(--opal-accent) 47%, transparent);
   /* Overlapping reflections give the bevel contrast even over a pale backdrop. */
   background:
-    radial-gradient(ellipse 19% 56% at 0% 33%, rgba(255, 255, 255, .88), transparent 100%),
-    radial-gradient(ellipse 15% 51% at 100% 52%, rgba(255, 255, 255, .62), transparent 100%),
-    radial-gradient(ellipse 58% 25% at 3% 78%, rgba(255, 255, 255, .85), transparent 100%),
-    radial-gradient(ellipse 46% 17% at 97% 95%, rgba(255, 255, 255, .68), transparent 100%),
+    radial-gradient(ellipse 19% 56% at 0% 33%, rgba(255, 255, 255, .98), transparent 100%),
+    radial-gradient(ellipse 15% 51% at 100% 52%, rgba(255, 255, 255, .78), transparent 100%),
+    radial-gradient(ellipse 58% 25% at 3% 78%, rgba(255, 255, 255, .94), transparent 100%),
+    radial-gradient(ellipse 46% 17% at 97% 95%, rgba(255, 255, 255, .82), transparent 100%),
     linear-gradient(154deg, color-mix(in srgb, var(--night) 25%, transparent) 16%, color-mix(in srgb, var(--sleeve-glass-tint) 78%, transparent) 71%, color-mix(in srgb, var(--sleeve-glass-tint) 85%, transparent));
   box-shadow: 0 22px 52px color-mix(in srgb, var(--opal-accent) 19%, transparent),
     0 3px 10px color-mix(in srgb, var(--opal-accent) 18%, transparent),

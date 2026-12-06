@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OPAL",
-  "version": "0.1.0-alpha.5.4",
+  "version": "0.1.0-alpha.5.5",
   "identifier": "com.opal.library",
   "build": {
     "frontendDist": "../dist/client",
@@ -35,7 +35,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost blob:; connect-src 'self' asset: http://asset.localhost ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420; font-src 'self' data:; form-action 'self';",
+      "csp": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob: https://*.mzstatic.com; media-src 'self' asset: http://asset.localhost blob:; connect-src 'self' asset: http://asset.localhost ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420; font-src 'self' data:; form-action 'self';",
       "assetProtocol": {
         "enable": true,
         "scope": ["$APPDATA/audio/**/*", "$APPDATA/artwork/**/*", "$APPDATA/appearance/backgrounds/**/*"]
@@ -54,6 +54,7 @@
       "icons/icon.ico"
     ],
     "macOS": {
+      "minimumSystemVersion": "14.0",
       "dmg": {
         "background": "dmg/the-passage@2x.png",
         "windowSize": { "width": 720, "height": 480 },

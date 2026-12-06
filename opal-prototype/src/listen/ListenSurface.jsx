@@ -3,7 +3,7 @@ import { VolumePopover } from "../player/VolumePopover.jsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowDown,
+  CaretDown,
   Check,
   DotsThree,
   Info,
@@ -103,6 +103,7 @@ export function ListenSurface({
   queueIndex,
   volume,
   muted,
+  volumeUnavailableMessage = "",
   shuffleEnabled,
   repeatMode,
   utility,
@@ -112,6 +113,7 @@ export function ListenSurface({
   nativeAvailable,
   childDialogOpen = false,
   onClose,
+  onWindowMouseDown,
   onOpened,
   onClosed,
   onPlayDisplayed,
@@ -479,23 +481,33 @@ export function ListenSurface({
     aria-modal="true"
     aria-labelledby="listen-track-title"
     tabIndex={-1}
+    onMouseDown={(event) => {
+      const header = surfaceRef.current?.querySelector(".listen-header");
+      if (header && event.clientY <= header.getBoundingClientRect().bottom) onWindowMouseDown?.(event);
+    }}
+    onKeyDown={(event) => {
+      if (event.key !== " " || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
+        || childDialogOpen || utility?.type && utility.type !== "closed"
+        || event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+      event.preventDefault();
+      if (event.repeat || !project || !track || (!isPreview && playbackState === "loading")) return;
+      if (isPreview) onPlayDisplayed?.(project, track, displayElapsedMs);
+      else onTogglePlayback?.();
+    }}
   >
     <div className="listen-atmosphere" aria-hidden="true">
       {project?.artwork && <img key={project.artwork} className="listen-color-wash" src={project.artwork} alt="" />}
       <div className="listen-color-ribbon listen-color-ribbon-near" />
       <div className="listen-color-ribbon listen-color-ribbon-far" />
     </div>
-    <div className="listen-flight-lines" aria-hidden="true" />
+    <div className="listen-opening-bloom" aria-hidden="true">
+      {project?.artwork && <img src={project.artwork} alt="" />}
+    </div>
     <div className="listen-veil" aria-hidden="true" />
-    <header className="listen-header">
-      <span className="listen-mode">{isPreview ? "Preview" : "Now playing"}</span>
-      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : "Collapse Listen"}>
-        <ArrowDown size={16} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : "Collapse"}</span>
-      </button>
-    </header>
+    <div className="listen-header" aria-hidden="true" />
 
     <div className="listen-stage" data-notes-open={notesOpen || undefined}>
-    <main className="listen-main">
+    <main className="listen-main" inert={notesOpen} aria-hidden={notesOpen || undefined}>
       {project && track ? <>
         <div className="listen-artwork-frame" data-listen-artwork>
           <ListenArtwork project={project} track={track} />
@@ -510,7 +522,7 @@ export function ListenSurface({
         </div>}
         {!isPreview && playbackError && <p className="listen-playback-error" role="alert">{playbackError}</p>}
         {!nativeAvailable && <p className="listen-playback-hint" role="status">Open the native OPAL app to play local audio.</p>}
-        {nativeAvailable && !track.managedFilePath && <p className="listen-playback-hint" role="status">Audio file unavailable. Restore the track file, then try again.</p>}
+        {nativeAvailable && track.source?.kind === "local" && !track.managedFilePath && <p className="listen-playback-hint" role="status">Audio file unavailable. Restore the track file, then try again.</p>}
       </> : <div className="listen-empty-state">
         <h1 id="listen-track-title">This track is unavailable</h1>
         <p>Choose another track from the library, then open Listen again.</p>
@@ -531,10 +543,13 @@ export function ListenSurface({
     </div>
 
     <footer className="listen-controls">
+      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : "Collapse Listen"}>
+        <CaretDown size={14} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : "Collapse"}</span>
+      </button>
       <div className="listen-transport">
         <div className="listen-primary-transport">
           <button type="button" onClick={() => isPreview ? onBrowsePreview?.(-1) : onPrevious?.()} disabled={!project || !track} title="Previous track" aria-label="Previous track"><SkipBack size={19} weight="fill" /></button>
-          <button type="button" className="listen-primary-play" onClick={() => isPreview ? onPlayDisplayed?.(project, track, displayElapsedMs) : onTogglePlayback?.()} disabled={!project || !track || (!isPreview && playbackState === "loading")} title={isPreview ? "Play preview" : primaryLabel} aria-label={primaryLabel}>
+          <button type="button" className="listen-primary-play" onClick={() => isPreview ? onPlayDisplayed?.(project, track, displayElapsedMs) : onTogglePlayback?.()} disabled={!project || !track || (!isPreview && playbackState === "loading")} title={`${isPreview ? "Play preview" : primaryLabel} (Space)`} aria-label={primaryLabel} aria-keyshortcuts="Space">
             {isPlaying ? <Pause size={23} weight="fill" /> : <Play className="listen-primary-play-glyph" size={23} weight="fill" />}
           </button>
           <button type="button" onClick={() => isPreview ? onBrowsePreview?.(1) : onNext?.()} disabled={!project || !track} title="Next track" aria-label="Next track"><SkipForward size={19} weight="fill" /></button>
@@ -547,7 +562,7 @@ export function ListenSurface({
             track={track}
             progress={progress}
             durationMs={displayDurationMs}
-            showWaveform={true}
+            showWaveform={track.source?.kind === "local"}
             moments={track.moments ?? []}
             selectedMomentId={momentReaderTarget?.trackId === track.id ? momentReaderTarget.momentId : undefined}
             groupCrowdedMoments
@@ -601,6 +616,7 @@ export function ListenSurface({
               onChange={onVolumeChange}
               onToggleMute={onToggleMute}
               onClose={closeUtility}
+              unavailableMessage={volumeUnavailableMessage}
             />}
           </div>
           <button
@@ -708,7 +724,7 @@ function ListenNotesUtility({ project, projectAvailable, manager, nativeAvailabl
   });
   if (!project || typeof document === "undefined") return null;
   return (
-    <div ref={layerRef} data-overlay-layer data-closing={closing ? "true" : undefined} className="listen-notes-layer" role="dialog" aria-labelledby="library-notes-title" tabIndex={-1}>
+    <div ref={layerRef} data-overlay-layer data-closing={closing ? "true" : undefined} className="listen-notes-layer" role="dialog" aria-labelledby="library-notes-title" tabIndex={-1} onClick={(event) => { if (event.target === event.currentTarget) closeRef.current?.(); }}>
       <div className="listen-notes-drawer" data-closing={closing ? "true" : undefined} inert={closing}>
         <CarouselNotesSurface
           project={project}

@@ -8,7 +8,7 @@ export function resolveCarouselListenTarget({ project, currentTracks = [], activ
   if (activeTrack) return { track: activeTrack, binding: { type: "playback" } };
 
   const remembered = projectTracks.find((track) => track.id === lastSelectedTrackId) ?? null;
-  const firstPlayable = currentTracks.find((track) => track.managedFileRef || track.managedFilePath) ?? null;
+  const firstPlayable = currentTracks.find((track) => track.managedFileRef || track.managedFilePath || track.source?.kind === "appleMusic") ?? null;
   const track = remembered ?? firstPlayable ?? currentTracks[0] ?? null;
   return track
     ? { track, binding: { type: "preview", projectId: project.id, trackId: track.id, pendingSeekMs: 0 } }

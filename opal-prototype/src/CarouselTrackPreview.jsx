@@ -1,5 +1,5 @@
 import React from "react";
-import { MusicNote, Pause, Play, Plus } from "@phosphor-icons/react";
+import { ArrowSquareOut, AppleLogo, MusicNote, Pause, Play, Plus, SpotifyLogo } from "@phosphor-icons/react";
 
 import { TrackPlaybackIndicator } from "./TrackPlaybackIndicator.jsx";
 
@@ -18,11 +18,13 @@ export function CarouselTrackPreview({ id, project, tracks, flipped, onPlayTrack
     {tracks.length ? <ol className="projects-preview-list">
       {tracks.map((track, trackIndex) => {
         const current = track.id === playingTrackId;
+        const isAppleMusic = track.source?.kind === "appleMusic";
+        const isSpotify = track.source?.kind === "spotifyLink";
         const canPause = current && (playbackState === "playing" || playbackState === "transition");
         const canResume = current && (playbackState === "paused" || playbackState === "transition-paused");
         const loading = current && playbackState === "loading";
-        const action = canPause ? "Pause" : canResume ? "Resume" : loading ? "Loading" : "Play";
-        const Cue = canPause ? Pause : Play;
+        const action = isSpotify ? "Open in Spotify" : canPause ? "Pause" : canResume ? "Resume" : loading ? "Loading" : "Play";
+        const Cue = isSpotify ? ArrowSquareOut : canPause ? Pause : Play;
         return <li key={track.groupId ?? track.id} className={current ? "projects-preview-current" : undefined}>
           <button
             type="button"
@@ -39,9 +41,9 @@ export function CarouselTrackPreview({ id, project, tracks, flipped, onPlayTrack
             </span>
             <span className="projects-preview-track-copy">
               <strong title={track.title}>{track.title}</strong>
-              {track.versionName && <small>{track.versionName}</small>}
+              <small>{isAppleMusic ? <><AppleLogo size={10} weight="fill" /> Apple Music · {track.source.artistName}</> : isSpotify ? <><SpotifyLogo size={10} weight="fill" /> Spotify · external playback</> : track.versionName}</small>
             </span>
-            <span className="projects-preview-duration">{track.duration}</span>
+            <span className="projects-preview-duration">{track.duration && track.duration !== "0:00" ? track.duration : ""}</span>
           </button>
         </li>;
       })}
