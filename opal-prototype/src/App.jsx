@@ -3492,10 +3492,12 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
               {projectActionsOpen && <div id={`project-actions-${project.id}`} className="project-actions-menu glass" role="group" aria-label="Project actions">
                 {SEQUENCE_ROOM_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onOpenSequence)}><Queue size={16} />Sequence room</button>}
                 {CAPSULES_ENABLED && <button type="button" disabled={!groups.length} onClick={() => runProjectAction(onCreateCapsule)}><ShareNetwork size={16} />Make capsule</button>}
+                {IS_DEVELOPMENT_BUILD && <>
                 <span className="project-actions-divider" />
                 <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Create a portable package for OPAL on iPhone" : "Project packages require the installed OPAL desktop app"} onClick={() => runProjectAction(onExportPackage)}><Export size={16} />Send to iPhone</button>
                 <button type="button" disabled={!nativeAvailable} title={nativeAvailable ? "Import timestamped moments from OPAL on iPhone" : "Review imports require the installed OPAL desktop app"} onClick={() => runProjectAction(onImportReview)}><ArrowSquareOut size={16} />Import phone review</button>
                 <span className="project-actions-divider" />
+                </>}
                 <button type="button" className={`project-sort-trigger${projectSortOpen ? " is-open" : ""}`} onClick={() => setProjectSortOpen((open) => !open)} aria-expanded={projectSortOpen}><ArrowsDownUp size={16} /><span>Sort</span>{projectSortOpen ? <CaretDown size={14} /> : <CaretRight size={14} />}</button>
                 {projectSortOpen && <div className="project-sort-options" role="group" aria-label="Sort project tracks">
                   {[["manual", "Manual"], ["alphabetical", "Alphabetical"], ["fileCreated", "Date created"], ["fileModified", "Date modified"]].map(([mode, label]) => <button type="button" key={mode} aria-pressed={trackSortMode === mode} onClick={() => sortGroups(mode)}>{trackSortMode === mode ? <Check size={15} /> : <span className="project-sort-check-spacer" />}<span>{label}</span></button>)}
