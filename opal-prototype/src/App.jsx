@@ -3166,14 +3166,14 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                           actionReturnRef.current = event.currentTarget;
                           onSurfaceChange("notes", selected.id);
                         }}><NotePencil size={14} aria-hidden="true" /><span>Notes</span></button>
-                        <button className="library-sleeve-track-toggle" type="button" aria-expanded={previewOpen} aria-controls="library-track-preview" onClick={(event) => {
-                          actionReturnRef.current = event.currentTarget;
-                          onSurfaceChange("tracks", selected.id);
-                        }}><ListBullets size={14} aria-hidden="true" />Tracks</button>
-                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-listen-action" type="button" aria-label={hasPlayableTracks ? "Listen" : "Listen unavailable. Add a local or Apple Music track first."} aria-haspopup="dialog" title={hasPlayableTracks ? "Listen" : "Add a local or Apple Music track to listen"} disabled={!hasPlayableTracks} onClick={(event) => {
+                        <button className="library-sleeve-track-toggle sleeve-listen-action" type="button" aria-label={hasPlayableTracks ? "Listen" : "Listen unavailable. Add a local or Apple Music track first."} aria-haspopup="dialog" title={hasPlayableTracks ? "Listen" : "Add a local or Apple Music track to listen"} disabled={!hasPlayableTracks} onClick={(event) => {
                           const artworkElement = event.currentTarget.closest(".sleeve")?.querySelector(".library-sleeve-front .sleeve-image-wrap img");
                           onSurfaceChange("listen", selected.id, { trigger: event.currentTarget, artworkElement });
                         }}><Headphones size={14} aria-hidden="true" /><span>Listen</span></button>
+                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-tracks-action" type="button" aria-expanded={previewOpen} aria-controls="library-track-preview" onClick={(event) => {
+                          actionReturnRef.current = event.currentTarget;
+                          onSurfaceChange("tracks", selected.id);
+                        }}><ListBullets size={14} aria-hidden="true" /><span>Tracks</span></button>
                       </div>}
                     </div>
                   </div>
