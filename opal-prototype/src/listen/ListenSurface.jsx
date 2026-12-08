@@ -3,7 +3,7 @@ import { VolumePopover } from "../player/VolumePopover.jsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  CaretDown,
+  ArrowCounterClockwise,
   Check,
   DotsThree,
   Info,
@@ -551,8 +551,8 @@ export function ListenSurface({
     </div>
 
     <footer className="listen-controls">
-      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : "Collapse Listen"}>
-        <CaretDown size={14} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : "Collapse"}</span>
+      <button ref={collapseRef} type="button" className="listen-collapse" onClick={() => notesOpen ? notesCloseRef.current?.() : onClose?.()} aria-label={notesOpen ? "Close Notes" : (motionLaunch?.returnLabel ?? "Back to Library")}>
+        <ArrowCounterClockwise size={14} aria-hidden="true" /><span>{notesOpen ? "Close Notes" : (motionLaunch?.returnLabel ?? "Back to Library")}</span>
       </button>
       <div className="listen-transport">
         <div className="listen-primary-transport">

@@ -2426,6 +2426,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setListenMotionLaunch({
       id: ++listenMotionSequenceRef.current,
       kind: launch.kind ?? "carousel",
+      returnLabel: activeView === "library"
+        ? `Back to ${libraryLayout === "grid" ? "Grid" : "Carousel"}`
+        : `Back to ${{ project: "Project", sequence: "Sequence", capsule: "Capsule" }[activeView] ?? "Library"}`,
       element: launchElement,
       projectId: launch.projectId ?? binding.projectId ?? launchElement?.dataset?.listenArtworkProjectId ?? "",
       trackId: launch.trackId ?? binding.trackId ?? launchElement?.dataset?.listenArtworkTrackId ?? "",
@@ -2436,7 +2439,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setVolumeOpen(false);
     setPlayerMenuOpen(false);
     dispatchListenUi({ type: "OPEN_LISTEN", binding });
-  }, []);
+  }, [activeView, libraryLayout]);
 
   const closeListen = useCallback(() => dispatchListenUi({ type: "CLOSE_LISTEN" }), []);
   const finishListenOpening = useCallback(() => dispatchListenUi({ type: "LISTEN_OPENED" }), []);
