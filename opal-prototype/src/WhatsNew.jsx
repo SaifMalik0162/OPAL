@@ -1,20 +1,20 @@
 import React from "react";
-import { Headphones, NotePencil, Play, SlidersHorizontal, SquaresFour } from "@phosphor-icons/react";
-import { AppleMusicIcon } from "./AppleMusicIcon.jsx";
+import { ArrowCircleLeft, ArrowUUpLeft, Bell, DotsThree, Headphones, NotePencil, Play } from "@phosphor-icons/react";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.6",
-  label: "Alpha 5.6",
-  summary: "A small update to fix a few things from 5.5.",
+  version: "0.1.0-alpha.5.7",
+  label: "Alpha 5.7",
+  summary: "You can undo moment changes now, plus a few fixes and small tweaks around the library.",
 };
 
 const highlights = [
-  { Icon: SquaresFour, title: "Carousel buttons", detail: "Fixed Notes, Tracks and Listen opening inconsistently." },
-  { Icon: AppleMusicIcon, title: "Apple Music", detail: "Fixed searches and imports failing in the macOS release." },
-  { Icon: NotePencil, title: "Moments in Listen", detail: "Fixed oversized markers. Press M to add a moment." },
-  { Icon: SlidersHorizontal, title: "iPhone options", detail: "Hid the transfer options until the mobile app is ready." },
+  { Icon: ArrowUUpLeft, title: "Undo moments", detail: "Made a mistake? Press ⌘/Ctrl Z to undo a moment change." },
+  { Icon: Bell, title: "Smoother banners", detail: "Banners fade out now and sit above the carousel cards." },
+  { Icon: DotsThree, title: "Version menu fix", detail: "Fixed the app going blank after closing version actions." },
+  { Icon: Headphones, title: "Listen in the middle", detail: "Listen is now the main carousel button, with Tracks on the right." },
+  { Icon: ArrowCircleLeft, title: "An easier way back", detail: "Listen now says Back to Carousel or Back to Grid, depending on where you opened it." },
 ];
 
 function ReleasePreview() {
@@ -40,7 +40,7 @@ export function WhatsNew({ onClose }) {
   return <div className="whats-new-layout">
     <ReleasePreview />
     <div className="whats-new-copy">
-      <span className="whats-new-kicker">What’s new · Bug fixes</span>
+      <span className="whats-new-kicker">What’s new</span>
       <h2 id="whats-new-title"><em>{WHATS_NEW_RELEASE.label}</em></h2>
       <p className="whats-new-summary">{WHATS_NEW_RELEASE.summary}</p>
       <ul className="whats-new-highlights">{highlights.map(({ Icon, title, detail }) => <li key={title}>
