@@ -26,6 +26,7 @@ use tauri_plugin_log::RotationStrategy;
 use uuid::Uuid;
 
 mod appearance;
+mod moment_undo;
 mod project_transfer;
 #[cfg(debug_assertions)]
 mod dev_fixtures;
@@ -195,7 +196,7 @@ struct NoteDto {
     updated_at: i64,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct MomentDto {
     id: String,
@@ -2022,12 +2023,14 @@ fn create_moment(
         .map_err(|error| format!("Could not verify moment track: {error}"))?
         .ok_or_else(|| "Track version no longer exists in this project.".to_string())?;
     let timestamp = now_ms();
+    let moment_id = Uuid::new_v4().to_string();
+    let before = moment_undo::capture(&connection, &moment_id)?;
     connection
         .execute(
             "INSERT INTO moments (id, track_id, lineage_id, time_ms, state, text, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
             params![
-                Uuid::new_v4().to_string(),
+                moment_id,
                 track_id,
                 Uuid::new_v4().to_string(),
                 time_ms.max(0).min(duration_ms.max(0)),
@@ -2043,6 +2046,8 @@ fn create_moment(
             params![timestamp, project_id],
         )
         .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+    let after = moment_undo::capture(&connection, &moment_id)?;
+    moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
     load_project(&connection, &roots, &project_id)
 }
 
@@ -2073,6 +2078,7 @@ fn update_moment(
         .optional()
         .map_err(|error| format!("Could not verify moment: {error}"))?
         .ok_or_else(|| "Moment no longer exists in this project.".to_string())?;
+    let before = moment_undo::capture(&connection, &moment_id)?;
     let timestamp = now_ms();
     let changed = connection
         .execute(
@@ -2098,6 +2104,8 @@ fn update_moment(
             params![timestamp, project_id],
         )
         .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+    let after = moment_undo::capture(&connection, &moment_id)?;
+    moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
     load_project(&connection, &roots, &project_id)
 }
 
@@ -2110,6 +2118,7 @@ fn delete_moment(
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let mut connection = open_database(&roots.db_path)?;
+    let before = moment_undo::capture(&connection, &moment_id)?;
     let transaction = connection
         .transaction()
         .map_err(|error| format!("Could not begin moment removal: {error}"))?;
@@ -2154,6 +2163,8 @@ fn delete_moment(
         .commit()
         .map_err(|error| format!("Could not commit moment removal: {error}"))?;
 
+    let after = moment_undo::capture(&connection, &moment_id)?;
+    moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
     load_project(&connection, &roots, &project_id)
 }
 
@@ -5707,6 +5718,7 @@ pub fn run() {
             create_moment,
             update_moment,
             delete_moment,
+            moment_undo::undo_moment,
             update_transition,
             create_capsule,
             get_capsule,

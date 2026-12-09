@@ -17,6 +17,7 @@ import { readProjectPreference, writeProjectPreference, sortProjectGroups } from
 import { Onboarding } from "./Onboarding.jsx";
 import { OnboardingAmbient } from "./OnboardingAmbient.jsx";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
+import { NoticeBanner } from "./NoticeBanner.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { CarouselTrackPreview } from "./CarouselTrackPreview.jsx";
 import { AppleMusicIcon } from "./AppleMusicIcon.jsx";
@@ -347,11 +348,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 6000);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
+  const dismissNotice = useCallback(() => setNotice(""), []);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [compatibilityMode, setCompatibilityMode] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(() => {
@@ -457,6 +454,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const lastTimeUpdateRef = useRef(0);
   const lastPlaybackPersistRef = useRef(0);
   const momentShortcutRef = useRef(null);
+  const momentUndoBusyRef = useRef(false);
   const noteStoreRef = useRef(null);
   const noteContextManagerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -730,13 +728,19 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
 
   useEffect(() => {
     function isTextEntryTarget(target) {
-      return target?.matches?.("input:not([type='range']), textarea, select, [contenteditable='true']");
+      return target?.closest?.("input:not([type='range']), textarea, select, [contenteditable]:not([contenteditable='false'])");
     }
     function isEditableTarget(target) {
       return target?.matches?.("input, textarea, select, button, [contenteditable='true']");
     }
     function handleKeyboardShortcuts(event) {
-      if (showWelcome || hasActiveOverlay()) return;
+      if (event.defaultPrevented || event.isComposing || showWelcome || hasActiveOverlay()) return;
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !isTextEntryTarget(event.target)) {
+        if (!isTauri()) return;
+        event.preventDefault();
+        if (!event.repeat && !momentUndoBusyRef.current) void undoLastMoment();
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setSearchOpen(true);
@@ -1235,6 +1239,23 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setProjects((current) => current.map((project) => project.id === updated.id ? updated : project));
     updatePlayingQueue(updated);
     return updated;
+  }
+
+  async function undoLastMoment() {
+    momentUndoBusyRef.current = true;
+    try {
+      const restored = await invoke("undoMoment");
+      if (restored) {
+        const updated = applyProjectUpdate(restored);
+        setSelectedMomentId((current) => updated.tracks.some((track) => track.moments?.some((moment) => moment.id === current)) ? current : "");
+        setError("");
+        setNotice("Moment action undone.");
+      }
+    } catch (momentError) {
+      setError(String(momentError));
+    } finally {
+      momentUndoBusyRef.current = false;
+    }
   }
 
   async function createMoment(project, track, timeMs, text = "") {
@@ -2405,6 +2426,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setListenMotionLaunch({
       id: ++listenMotionSequenceRef.current,
       kind: launch.kind ?? "carousel",
+      returnLabel: activeView === "library"
+        ? `Back to ${libraryLayout === "grid" ? "Grid" : "Carousel"}`
+        : `Back to ${{ project: "Project", sequence: "Sequence", capsule: "Capsule" }[activeView] ?? "Library"}`,
       element: launchElement,
       projectId: launch.projectId ?? binding.projectId ?? launchElement?.dataset?.listenArtworkProjectId ?? "",
       trackId: launch.trackId ?? binding.trackId ?? launchElement?.dataset?.listenArtworkTrackId ?? "",
@@ -2415,7 +2439,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setVolumeOpen(false);
     setPlayerMenuOpen(false);
     dispatchListenUi({ type: "OPEN_LISTEN", binding });
-  }, []);
+  }, [activeView, libraryLayout]);
 
   const closeListen = useCallback(() => dispatchListenUi({ type: "CLOSE_LISTEN" }), []);
   const finishListenOpening = useCallback(() => dispatchListenUi({ type: "LISTEN_OPENED" }), []);
@@ -2633,7 +2657,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       onClose={closeAppearance}
     />}
     {error && <div className="error-banner" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss message"><X size={14} /></button></div>}
-    {notice && <div className="notice-banner" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss message"><X size={14} /></button></div>}
+    {notice && <NoticeBanner key={notice} message={notice} onDismiss={dismissNotice} />}
     {!updateOpen && !updateCardPreviewOpen && (availableUpdate || showUpdateBannerPreview) && (
       <button
         key={showUpdateBannerPreview ? `update-preview-${updateBannerPreview}` : "available-update"}
@@ -3145,14 +3169,14 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                           actionReturnRef.current = event.currentTarget;
                           onSurfaceChange("notes", selected.id);
                         }}><NotePencil size={14} aria-hidden="true" /><span>Notes</span></button>
-                        <button className="library-sleeve-track-toggle" type="button" aria-expanded={previewOpen} aria-controls="library-track-preview" onClick={(event) => {
-                          actionReturnRef.current = event.currentTarget;
-                          onSurfaceChange("tracks", selected.id);
-                        }}><ListBullets size={14} aria-hidden="true" />Tracks</button>
-                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-listen-action" type="button" aria-label={hasPlayableTracks ? "Listen" : "Listen unavailable. Add a local or Apple Music track first."} aria-haspopup="dialog" title={hasPlayableTracks ? "Listen" : "Add a local or Apple Music track to listen"} disabled={!hasPlayableTracks} onClick={(event) => {
+                        <button className="library-sleeve-track-toggle sleeve-listen-action" type="button" aria-label={hasPlayableTracks ? "Listen" : "Listen unavailable. Add a local or Apple Music track first."} aria-haspopup="dialog" title={hasPlayableTracks ? "Listen" : "Add a local or Apple Music track to listen"} disabled={!hasPlayableTracks} onClick={(event) => {
                           const artworkElement = event.currentTarget.closest(".sleeve")?.querySelector(".library-sleeve-front .sleeve-image-wrap img");
                           onSurfaceChange("listen", selected.id, { trigger: event.currentTarget, artworkElement });
                         }}><Headphones size={14} aria-hidden="true" /><span>Listen</span></button>
+                        <button className="library-sleeve-track-toggle sleeve-secondary sleeve-tracks-action" type="button" aria-expanded={previewOpen} aria-controls="library-track-preview" onClick={(event) => {
+                          actionReturnRef.current = event.currentTarget;
+                          onSurfaceChange("tracks", selected.id);
+                        }}><ListBullets size={14} aria-hidden="true" /><span>Tracks</span></button>
                       </div>}
                     </div>
                   </div>
@@ -3956,7 +3980,6 @@ function VersionMenu({ anchor, version, index, versionCount, onMove, onRename, o
     document.addEventListener("pointerdown", handlePointerDown);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleEscape);
     };
   }, [anchor]);
   return createPortal(<div ref={menuRef} className="version-menu glass" style={{ ...position, visibility: position ? "visible" : "hidden" }} data-popover role="menu" aria-label={`Actions for ${version.versionName}`} onKeyDown={(event) => handleActionMenuKeyDown(event, menuRef, onClose)}>
