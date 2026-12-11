@@ -1,82 +1,54 @@
-# Track details QA
+# Alpha 5.8 header design QA
 
-Source visual truth:
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 10.57.23 PM.png
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 10.58.03 PM.png
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 11.05.25 PM.png
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 11.05.30 PM.png
+Date: 2026-12-11
 
-Implementation:
-- /tmp/opal-details-controls-fixed.png
-- /tmp/opal-details-transfer-progress.png
+## Final brief
 
-Viewport: 319 × 800 CSS pixels and screenshot pixels at density 1.
-State: active version and pending version, manually entered BPM 160. Native metadata unavailable in the isolated browser preview.
-Intentional adaptation: reference layout and interactions with existing OPAL theme tokens. Source is 796 × 1440 pixels at approximately 2x density; narrow implementation is 319 CSS pixels. Title, key/tempo, waveform, stacked cards, and bottom actions are retained.
+Final polish: OPAL wordmark restored, shell relaxed to 60px high with 20px group spacing and 16px horizontal padding. The original deep layout switch remains the focus; search/add and sort/profile/settings use matching shallow surfaces. Sort is icon-only with its current selection in the tooltip and menu.
 
-Findings and fixes:
-- Removed the label's opaque background by using a native fieldset legend, creating a real gap in the card border.
-- Key and BPM controls use matching sizes, inline alignment, and text entry with decimal keyboard and numeric validation. Native number spinners removed.
-- Removed artwork and the technical-facts grid to follow the reference layout. Audio metadata is a compact line.
-- Waveform reuses OPAL's actual audio analysis and playback controls.
-- Versions show filenames, source date when known, an active border/legend, and overflow actions.
-- Native copying now runs on a background thread with real byte counts and a throttled event stream.
-- The pending card stays busy until the database save and promotion finish, then updates from refreshed project data.
-- Duplicate/failed imports enter the existing review prompt without a details dialog covering it.
+One compact centered glass bar, retaining OPAL's original inset Carousel / Grid switch and sliding capsule. The switch stays on the window centerline. Controls run OPAL, search, plus; Carousel / Grid; sort, profile, settings. The Development badge defaults off and remains available through Settings → Release previews.
 
-Evidence:
-- Full source and first layout capture displayed in one comparison response.
-- Both reported issue screenshots and the corrected pending-state capture displayed in one comparison response.
-- Actual component preview: entered BPM 160 successfully, confirmed it is a text field, triggered Add new version and saw 26.9 MB / 46.8 MB with disabled add action.
-- Pending-state progress is supplied sample props for visual inspection; native byte correctness is covered by Rust tests.
-- Native tests passed for exact byte counts, copy integrity, failure rollback, and active-version invariants.
-- Frontend build passed.
+Search uses the leading section in place: OPAL fades while the field opens, and plus remains beside the field on desktop. The bar, layout switch, and right-hand actions stay fixed. Profile opens a clearly labeled accounts-coming preview; authentication is outside this pass.
 
-Required surfaces reviewed: typography uses OPAL UI and monospace file metadata; spacing follows the reference hierarchy; colors use theme tokens; actual Phosphor icons and audio-derived waveforms are reused; labels and copy match the requested controls.
-Native end-to-end import/playback remains a device acceptance gap.
-final result: passed
+## Source and evidence
 
-## Key and BPM dropdown refinement
+- Original glass reference: `/Users/saifm/Desktop/Screenshot 2026-12-11 at 1.36.26 AM.png` (actual supplied filename uses a narrow no-break space before AM).
+- User spacing references: the supplied `Screenshot 2026-12-11 at 1.58.25 AM.png` (1300 × 142 pixels) and `Screenshot 2026-12-11 at 1.58.33 AM.png` (1614 × 146 pixels), with the same filename-space convention.
+- Final native full views: `../output/alpha-5.8-header/native-balanced-closed.png` and `native-balanced-open.png`, 2480 × 1640 pixels for the 1240 × 820 point window.
+- Final focused header: `../output/alpha-5.8-header/native-final-header.png`.
+- Combined visual comparison: `../output/alpha-5.8-header/final-header-comparison.png`. The source and native header crops are shown at half their captured pixel dimensions for equal density. This combined image was opened and reviewed.
+- Browser focused views: `balanced-closed.jpg` and `balanced-open.jpg` in the same evidence directory, at 1240 × 820 CSS px.
 
-Source references:
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 11.08.11 PM.png
-- /Users/saifm/Desktop/Screenshot 2026-11-17 at 11.08.18 PM.png
+## Findings and iteration history
 
-Rendered screenshots:
-- /tmp/opal-key-picker.png
-- /tmp/opal-bpm-picker.png
+1. Separate header pills were unified inside one glass shell.
+2. User requested the original small layout switch in the center. Its 164px profile, inset, capsule shading and 390ms sliding/stretch animation were preserved.
+3. [P2, fixed] Hidden text created a second implicit grid row in the plus button. Icon-only accessible markup and identical 20px SVGs in centered 36px action buttons fixed its vertical alignment.
+4. [P2, fixed] Equal flexible wings created a left gap and mirrored search growth. Content-sized groups removed those gaps but moved the switch left of the centerline; the user requested exact centering.
+5. Final arrangement moves plus beside search and places profile beside settings. Fixed, populated 206px wings preserve exact centering. Search expands inside the existing leading slot instead of growing either wing.
+6. [P2, fixed] An inherited small-screen grid-column rule pushed trailing actions onto a second row at 760px. Explicit automatic placement restored a single centered row; recaptured post-fix evidence showed bar, switch and actions all centered at y=38.
 
-Viewport and normalization: 319 × 800 CSS pixels at density 1. Each reference is a cropped popover (682 × 530 and 414 × 116 pixels), compared as a component within the complete dialog.
-State: Gb Major picker, then Gb Minor with BPM 176.
-Both source and rendered capture were displayed together for each popover.
-Typography, centered header and controls, compact layout, theme colors, sharp/flat spelling, selected state, and existing Phosphor icons inspected.
-Browser checks: picked Gb then Minor; typed 176, incremented to 177 and decremented to 176; Escape closed only the popover and restored trigger focus. Alternate actions exposed Delete version, and the preview's sample delete callback removed that card.
-Native deletion continues through the existing confirmation and backend flow. The details dialog is suspended during confirmation to avoid two active focus traps. Successful deletion refreshes its project and selected track.
-The native deletion regression passed. Browser preview does not exercise actual file deletion or the native confirmation.
-final result: passed
+## Final verification
 
-## Version count shortcut
+- At 1240 × 820 CSS px, the shell measures 650 × 60px. Its center and the 164px layout switch center both remain at x=620. All control groups share y=44. Both wings measure 206px.
+- Search opens within its existing leading wing, replacing the wordmark and add control while active. The shell width, switch position and right-side position stay fixed. Escape restores normal branding and controls. Long queries scroll naturally in the input.
+- Sort is icon-only and remains the same width for Recently updated, Newest and A–Z. Its accessible label/title includes the selected mode; menu options show checked state. Browser selection of Newest preserved all measured geometry.
+- Matching side rails use a 3% foreground tint, 7% edge, faint separators and restrained hover states. They have no deep inner shadow. Carousel / Grid retains its original deep inset, capsule shading and sliding/stretch animation.
+- Browser checks covered 1240 × 820, 760 × 820 and 320 × 800. The final narrow shell measures 296px and keeps all controls inside its bounds. Search, add dialog, sorting, profile preview and layout switching remain accessible. Checked browser console had no errors or warnings.
+- Native debug build passed and was reopened with the real library. Playback position was preserved across refresh and playback resumed, verified advancing in the native UI.
+- Final native full view: `../output/alpha-5.8-header/native-relaxed-panel.png`, 2480 × 1640 pixels for the 1240 × 820 point window. Focused final crop: `native-relaxed-header.png` in the same directory.
+- Final combined comparison: `../output/alpha-5.8-header/relaxed-panel-comparison.png`, showing the approved compact direction and final roomier wordmark version at equal captured density. This image was opened and reviewed. Earlier native source crops are retained in the same evidence directory.
+- Typography, OPAL logo, theme palette and interface copy remain grounded in the existing product. The profile panel clearly states accounts are coming; authentication is outside scope. Development badge defaults hidden and stays available under Settings → Release previews.
+- Diff whitespace check passed. Windows, physical devices, release distribution, and native window dragging were not exercised in this pass.
 
-Source: /Users/saifm/Desktop/Screenshot 2026-11-17 at 10.53.04 PM.png, supplied with the request to remove the ribbon.
-Implementation screenshot: /tmp/opal-version-count-shortcut.png
-Viewport: 319 × 800 CSS pixels at density 1.
-The expanded alternate-take ribbon, expansion state, and unused ribbon styles/callbacks were removed. The existing count remains, with a dialog label and tooltip, and opens the current version's Track details. Its arrow is removed.
-Actual ProjectView preview showed one song and a count of two, with no expanded cards. Clicking the count rendered the actual TrackInfoDialog with its active and alternate versions.
-Typography and theme remain OPAL's existing track row styling. No extra visual assets or content were introduced. The preview is narrow; wider desktop native layout was not captured in this check.
-Build passed.
-final result: passed
+No actionable P0/P1/P2 findings remain in the final requested scope.
 
-## Fixed dialog height and scrolling versions
+## Branding spacing refinement
 
-Source: /Users/saifm/Desktop/Screenshot 2026-11-17 at 11.24.39 PM.png
-Rendered evidence:
-- /tmp/opal-version-scroll-before.png
-- /tmp/opal-version-scroll-after.png
+- Increased the desktop logo from 25px to 30px and OPAL wordmark from 14px to 18px; kept the established typography and lockup gap. The existing 25px icon size is retained below 900px where the wordmark is hidden.
+- Browser measurement at 1240 × 820: lockup width 98.99px, gap to search rail 19.01px versus the adjacent 20px group gap. Brand, tool rail, layout switch and trailing controls share y=44; switch remains centered at x=620.
+- Native debug build and diff whitespace check passed. Reopened the native app, verified the enlarged branding, preserved paused playback position and restored the prior project view.
+- Full native proof: `../output/alpha-5.8-header/native-brand-spacing.png` (2480 × 1640 pixels). Focused proof: `native-brand-spacing-header.png`. The before/after `brand-spacing-comparison.png` uses equally sized native header crops at the same density and was opened and compared.
+- The user briefly reported a square around the logo, then said it was gone. No logo-asset or rendering workaround was applied for that withdrawn request.
 
-Viewport: 319 × 800 CSS pixels, density 1, with eight sample versions and a sample audio-metadata response (48 kHz, 24-bit, WAV, 44.57 MB).
-Cause: the dialog scrolled as a whole, and the generic .import-prompt p max-width limited metadata to 340px without centering that paragraph.
-Fixes: fixed viewport-bounded dialog height, grid rows with minmax(0, 1fr) for the version list, independent list overflow and keyboard focus, fixed footer row, and a scoped full-width centered audio summary. New imports scroll their pending card into view.
-Visual comparison included the source plus the before/after scroll captures together.
-Scrolled the actual component preview from versions 1–3 to versions 6–8. Both footer buttons retained the same position and remained fully visible. Header and centered metadata also retained position.
-The preview uses sample props, with native audio playback unavailable. Shorter native desktop windows have compact spacing styles; that viewport was not separately captured.
 final result: passed

@@ -97,6 +97,7 @@ import {
   Trash,
   WarningCircle,
   Waveform,
+  UserCircle,
   X,
 } from "@phosphor-icons/react";
 
@@ -390,6 +391,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [shuffleEnabled, setShuffleEnabled] = useState(false);
   const [repeatMode, setRepeatMode] = useState("off");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [developmentBadgeVisible, setDevelopmentBadgeVisible] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearance, setAppearance] = useState(initialAppearance);
   const [appearancePreview, setAppearancePreview] = useState(null);
@@ -2614,36 +2617,51 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       {visibleAppearance.themeId === "custom" && visibleBackgroundUrl && <img className="appearance-background-image" src={visibleBackgroundUrl} alt="" />}
     </div>
     <header className="topbar" onMouseDown={handleWindowMouseDown} inert={libraryShowing && listenUiState.carouselSurface.type === "listen"}>
-      <div className="topbar-left"><button className="brand-lockup" type="button" onClick={() => returnToLibrary()} aria-label="Open OPAL library"><img className="brand-mark" src="/opal-mark.png" alt="" /><span className="brand-name">OPAL</span></button>{(import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1") && <span className="development-badge">Development</span>}<div className={`header-search${searchOpen ? " is-open" : ""}`} role="search" onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget) && !query) setSearchOpen(false);
-      }} onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        setQuery("");
-        setSearchOpen(false);
-        searchToggleRef.current?.focus();
-      }}>
-        <button ref={searchToggleRef} type="button" className="header-search-toggle" aria-label={searchOpen ? "Focus search" : "Search library"} aria-expanded={searchOpen} aria-controls="header-search-input" title="Search (⌘/Ctrl K)" onClick={() => { setSearchOpen(true); searchInputRef.current?.focus(); }}><MagnifyingGlass size={16} weight="regular" /></button>
-        <input id="header-search-input" ref={searchInputRef} value={query} disabled={!searchOpen} tabIndex={searchOpen ? 0 : -1} aria-hidden={!searchOpen} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search library" />
-        <button type="button" className="header-search-close" tabIndex={searchOpen ? 0 : -1} disabled={!searchOpen} aria-hidden={!searchOpen} aria-label={query ? "Clear and close search" : "Close search"} onClick={() => { setQuery(""); setSearchOpen(false); searchToggleRef.current?.focus(); }}><X size={13} /></button>
-      </div></div>
-      <HeaderLayoutSwitch layout={gridShowing ? "grid" : carouselShowing ? "carousel" : "none"} onChange={returnToLibrary} />
-      <div className="topbar-actions">
-        <LibrarySort mode={sortMode} onChange={setSortMode} hidden={!libraryShowing} />
-        <button
-          type="button"
-          className={`topbar-import${libraryShowing ? " project-add-glass" : ""}${importActive ? " is-busy" : ""}`}
-          title={libraryShowing && !importActive ? "New project" : undefined}
-          aria-label={importActive ? "Show import progress" : topbarImportProject ? `Import audio into ${topbarImportProject.title}` : "Create a new project"}
-          onClick={() => importActive ? setImportOpen(true) : (topbarImportProject ? pickAudioFiles(topbarImportProject.id) : setCreateOpen(true))}
-        ><Plus size={14} />{importActive ? "Importing…" : topbarImportProject ? "Import audio" : "New project"}</button>
-        <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
-        {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
-        setProfileOpen(false);
-        setUpdateBannerPreview((current) => current + 1);
-      } : undefined} onPreviewWhatsNew={IS_DEVELOPMENT_BUILD || APP_VERSION === WHATS_NEW_RELEASE.version ? previewWhatsNew : undefined} onRevealFolder={revealStorageFolder} onExportBackup={exportLibraryBackup} onRestoreBackup={restoreLibraryBackup} onRetryStorage={refreshStorageInfo} onDiagnostics={openDiagnostics} onReplayWelcome={() => { setProfileOpen(false); setWelcomeOpen(true); }} onClose={() => setProfileOpen(false)} />}</div>
+      <div className={`header-bar${searchOpen ? " is-searching" : ""}${developmentBadgeVisible ? " has-development-badge" : ""}`}>
+        <div className="header-leading">
+          <div className="topbar-left"><button className="brand-lockup" type="button" onClick={() => returnToLibrary()} aria-label="Open OPAL library"><img className="brand-mark" src="/opal-mark.png" alt="" /><span className="brand-name">OPAL</span></button>{IS_DEVELOPMENT_BUILD && developmentBadgeVisible && <span className="development-badge">Development</span>}</div>
+          <div className="header-tools" role="group" aria-label="Library tools">
+            <div className={`header-search${searchOpen ? " is-open" : ""}`} role="search" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget) && !query) setSearchOpen(false);
+            }} onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+              setSearchOpen(false);
+              searchToggleRef.current?.focus();
+            }}>
+              <button ref={searchToggleRef} type="button" className="header-search-toggle" aria-label={searchOpen ? "Focus search" : "Search library"} aria-expanded={searchOpen} aria-controls="header-search-input" title="Search (⌘/Ctrl K)" onClick={() => { setSearchOpen(true); searchInputRef.current?.focus(); }}><MagnifyingGlass size={17} weight="regular" /></button>
+              <input id="header-search-input" ref={searchInputRef} value={query} onFocus={() => setSearchOpen(true)} onChange={(event) => setQuery(event.target.value)} placeholder="Search" aria-label="Search library" />
+              <button type="button" className="header-search-close" hidden={!searchOpen && !query} aria-label={query ? "Clear and close search" : "Close search"} onClick={() => { setQuery(""); setSearchOpen(false); searchToggleRef.current?.focus(); }}><X size={14} /></button>
+            </div>
+            <button
+              type="button"
+              className={`topbar-import${libraryShowing ? " project-add-glass" : ""}${importActive ? " is-busy" : ""}`}
+              title={libraryShowing && !importActive ? "New project" : undefined}
+              aria-label={importActive ? "Show import progress" : topbarImportProject ? `Import audio into ${topbarImportProject.title}` : "Create a new project"}
+              onClick={() => importActive ? setImportOpen(true) : (topbarImportProject ? pickAudioFiles(topbarImportProject.id) : setCreateOpen(true))}
+            ><Plus size={20} aria-hidden="true" /></button>
+          </div>
+        </div>
+        <HeaderLayoutSwitch layout={gridShowing ? "grid" : carouselShowing ? "carousel" : "none"} onChange={returnToLibrary} />
+        <div className="topbar-actions">
+          <LibrarySort mode={sortMode} onChange={setSortMode} hidden={!libraryShowing} />
+          <button type="button" className="header-account" onClick={() => setAccountOpen(true)} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
+          <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
+          {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
+          setProfileOpen(false);
+          setUpdateBannerPreview((current) => current + 1);
+        } : undefined} onPreviewWhatsNew={IS_DEVELOPMENT_BUILD || APP_VERSION === WHATS_NEW_RELEASE.version ? previewWhatsNew : undefined} onRevealFolder={revealStorageFolder} onExportBackup={exportLibraryBackup} onRestoreBackup={restoreLibraryBackup} onRetryStorage={refreshStorageInfo} onDiagnostics={openDiagnostics} onReplayWelcome={() => { setProfileOpen(false); setWelcomeOpen(true); }} onClose={() => setProfileOpen(false)} />}</div>
+      </div>
     </header>
+    {accountOpen && <DialogFrame titleId="account-title" className="info-dialog account-preview-dialog" onClose={() => setAccountOpen(false)}>
+      <button type="button" className="modal-close" aria-label="Close profile" onClick={() => setAccountOpen(false)}><X size={18} /></button>
+      <UserCircle size={36} weight="light" aria-hidden="true" />
+      <h2 id="account-title">Your profile</h2>
+      <p className="dialog-subtitle">Accounts are coming to OPAL. Your library is currently saved on this device.</p>
+      <button type="button" className="button button-primary" onClick={() => setAccountOpen(false)}>Done</button>
+    </DialogFrame>}
     {appearanceOpen && <AppearanceDialog
       appliedAppearance={appearance}
       backgroundUrl={appearanceAssetUrl}
@@ -4084,7 +4102,7 @@ function Player({ project, track, selectedMomentId, status, playbackError, isPla
   </section>;
 }
 
-function ProfilePopover({ nativeAvailable, storageInfo, storageError, importProgress, updateStatus, updateAvailable, onCheckUpdates, onOpenUpdates, onAppearance, onPreviewUpdateBanner, onPreviewWhatsNew, onRevealFolder, onExportBackup, onRestoreBackup, onRetryStorage, onDiagnostics, onReplayWelcome, onClose }) {
+function ProfilePopover({ developmentBadgeVisible, onToggleDevelopmentBadge, nativeAvailable, storageInfo, storageError, importProgress, updateStatus, updateAvailable, onCheckUpdates, onOpenUpdates, onAppearance, onPreviewUpdateBanner, onPreviewWhatsNew, onRevealFolder, onExportBackup, onRestoreBackup, onRetryStorage, onDiagnostics, onReplayWelcome, onClose }) {
   const popoverRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -4132,7 +4150,8 @@ function ProfilePopover({ nativeAvailable, storageInfo, storageError, importProg
         <button type="button" onClick={onRestoreBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Restore a complete OPAL backup" : nativeHint}><ArrowSquareOut size={15} />Restore backup</button>
         <button type="button" onClick={onReplayWelcome}><Play size={15} />Replay welcome</button>
       </div>
-      {(onPreviewWhatsNew || onPreviewUpdateBanner) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
+      {(onPreviewWhatsNew || onPreviewUpdateBanner || onToggleDevelopmentBadge) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
+        {onToggleDevelopmentBadge && <button type="button" role="switch" aria-checked={developmentBadgeVisible} onClick={onToggleDevelopmentBadge}><span className="settings-badge-indicator" aria-hidden="true">{developmentBadgeVisible && <Check size={11} />}</span>Show development badge</button>}
         {onPreviewWhatsNew && <button type="button" onClick={onPreviewWhatsNew}><Sparkle size={15} />{IS_DEVELOPMENT_BUILD ? `Preview ${WHATS_NEW_RELEASE.label} card` : `What’s new in ${WHATS_NEW_RELEASE.label}`}</button>}
         {onPreviewUpdateBanner && <button type="button" onClick={onPreviewUpdateBanner}><CloudCheck size={15} />Preview update banner</button>}
       </div></details>}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { CaretDown, Check, ClockCounterClockwise, CalendarBlank, SortAscending } from "@phosphor-icons/react";
+import { CaretDown, Check, ClockCounterClockwise, CalendarBlank, SortAscending, Cards, SquaresFour } from "@phosphor-icons/react";
 import { useOverlayLayer } from "./useOverlayLayer.js";
 
 export function HeaderLayoutSwitch({ layout, onChange }) {
@@ -9,38 +9,43 @@ export function HeaderLayoutSwitch({ layout, onChange }) {
   const previousRef = useRef(null);
 
   useLayoutEffect(() => {
-    const capsule = capsuleRef.current;
-    const target = groupRef.current?.querySelector(`[data-mode="${layout}"]`);
-    if (!capsule || !target) {
+    const updateCapsule = (animate = false) => {
+      const capsule = capsuleRef.current;
+      const target = groupRef.current?.querySelector(`[data-mode="${layout}"]`);
+      if (!capsule || !target) {
+        animationRef.current?.cancel();
+        previousRef.current = null;
+        return;
+      }
+      const next = { left: target.offsetLeft, width: target.offsetWidth };
+      if (!animate && previousRef.current?.left === next.left && previousRef.current?.width === next.width) return;
+      // Sample the in-flight capsule before cancelling, so quick reversals stay continuous.
+      const current = previousRef.current ? {
+        left: Number.parseFloat(getComputedStyle(capsule).transform.split(",")[4]) || previousRef.current.left,
+        width: Number.parseFloat(getComputedStyle(capsule).width),
+      } : next;
       animationRef.current?.cancel();
-      previousRef.current = null;
-      return;
-    }
-    const next = { left: target.offsetLeft, width: target.offsetWidth };
-    // Sample the in-flight capsule before cancelling, so quick reversals stay continuous.
-    const current = previousRef.current ? {
-      left: Number.parseFloat(getComputedStyle(capsule).transform.split(",")[4]) || previousRef.current.left,
-      width: Number.parseFloat(getComputedStyle(capsule).width),
-    } : next;
-    animationRef.current?.cancel();
-    capsule.style.transform = `translateX(${next.left}px)`;
-    capsule.style.width = `${next.width}px`;
-    if (previousRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      animationRef.current = capsule.animate([
-        { transform: `translateX(${current.left}px) scaleY(1)`, width: `${current.width}px` },
-        { transform: `translateX(${(current.left + next.left) / 2 - 5}px) scaleY(.96)`, width: `${Math.max(current.width, next.width) + 10}px`, offset: .45 },
-        { transform: `translateX(${next.left}px) scaleY(1)`, width: `${next.width}px` },
-      ], { duration: 390, easing: "cubic-bezier(.22,.8,.26,1)" });
-    }
-    previousRef.current = next;
+      capsule.style.transform = `translateX(${next.left}px)`;
+      capsule.style.width = `${next.width}px`;
+      if (animate && previousRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        animationRef.current = capsule.animate([
+          { transform: `translateX(${current.left}px) scaleY(1)`, width: `${current.width}px` },
+          { transform: `translateX(${(current.left + next.left) / 2 - 5}px) scaleY(.96)`, width: `${Math.max(current.width, next.width) + 10}px`, offset: .45 },
+          { transform: `translateX(${next.left}px) scaleY(1)`, width: `${next.width}px` },
+        ], { duration: 390, easing: "cubic-bezier(.22,.8,.26,1)" });
+      }
+      previousRef.current = next;
+    };
+    updateCapsule(true);
+    const observer = new ResizeObserver(() => updateCapsule());
+    if (groupRef.current) observer.observe(groupRef.current);
+    return () => { observer.disconnect(); animationRef.current?.cancel(); };
   }, [layout]);
-
-  useLayoutEffect(() => () => animationRef.current?.cancel(), []);
 
   return <div ref={groupRef} className="top-navigation" data-layout={layout} role="group" aria-label="Library layout">
     <span ref={capsuleRef} className="header-layout-capsule" aria-hidden="true" />
-    <button data-mode="carousel" type="button" className={layout === "carousel" ? "is-active" : ""} aria-pressed={layout === "carousel"} onClick={() => onChange("carousel")}>Carousel</button>
-    <button data-mode="grid" type="button" className={layout === "grid" ? "is-active" : ""} aria-pressed={layout === "grid"} onClick={() => onChange("grid")}>Grid</button>
+    <button data-mode="carousel" type="button" className={layout === "carousel" ? "is-active" : ""} aria-pressed={layout === "carousel"} aria-label="Carousel" onClick={() => onChange("carousel")}><Cards size={18} aria-hidden="true" /><span>Carousel</span></button>
+    <button data-mode="grid" type="button" className={layout === "grid" ? "is-active" : ""} aria-pressed={layout === "grid"} aria-label="Grid" onClick={() => onChange("grid")}><SquaresFour size={18} aria-hidden="true" /><span>Grid</span></button>
   </div>;
 }
 
@@ -77,7 +82,7 @@ export function HeaderSort({ mode, onChange, hidden }) {
   }}>
     <button type="button" className="header-sort-trigger" aria-label={`Sort projects: ${selected.label}`} aria-haspopup="menu" aria-expanded={visible} aria-controls={visible ? menuId : undefined} disabled={hidden} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
-    }}><span>{selected.label}</span><CaretDown size={12} aria-hidden="true" /></button>
+    }} title={`Sort projects: ${selected.label}`}><SortAscending className="header-sort-icon" size={19} aria-hidden="true" /><span>{selected.label}</span><CaretDown size={12} aria-hidden="true" /></button>
     {visible && <div ref={menuRef} id={menuId} className="header-sort-menu" role="menu" aria-label="Sort projects" data-popover onKeyDown={(event) => {
       const items = [...menuRef.current.querySelectorAll('[role="menuitemradio"]')];
       const index = items.indexOf(document.activeElement);
