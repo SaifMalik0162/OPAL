@@ -1,7 +1,7 @@
 import { carouselSlots } from "./carousel-slots.js";
 import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
-import { HeaderLayoutSwitch, HeaderSort as LibrarySort } from "./HeaderControls.jsx";
+import { HeaderLayoutSwitch, HeaderSort } from "./HeaderControls.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -422,6 +422,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sortMode, setSortMode] = useState(readSortPreference);
+  const [projectSortPreferences, setProjectSortPreferences] = useState({});
   const [projectSection, setProjectSection] = useState("tracks");
   const [noteTargetId, setNoteTargetId] = useState(null);
   const [listenUiState, dispatchListenUi] = useReducer(listenStateReducer, undefined, createInitialListenState);
@@ -545,6 +546,23 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }, []);
 
   const selectedProject = projects.find((project) => project.id === selectedId) ?? null;
+  const projectSortPreference = useMemo(
+    () => projectSortPreferences[selectedId] ?? readProjectPreference(selectedId),
+    [selectedId, projectSortPreferences],
+  );
+  function updateProjectSort(patch) {
+    if (!selectedProject) return;
+    const projectId = selectedProject.id;
+    const currentPreference = projectSortPreferences[projectId] ?? readProjectPreference(projectId);
+    setProjectSortPreferences((current) => ({
+      ...current,
+      [projectId]: { ...(current[projectId] ?? currentPreference), ...patch },
+    }));
+    writeProjectPreference(projectId, patch);
+  }
+  function changeProjectSortMode(mode) {
+    updateProjectSort({ sortMode: mode, sortDirection: mode === "fileCreated" || mode === "fileModified" ? "desc" : "asc" });
+  }
   const playingProject = projects.find((project) => project.id === playingProjectId) ?? null;
   const playingTrack = playingProject?.tracks.find((track) => track.id === playingTrackId) ?? null;
   const activePlaybackProject = playbackRef.current.projectId
@@ -2415,6 +2433,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
 
   const visibleSelection = filteredProjects.find((project) => project.id === selectedId)?.id ?? filteredProjects[0]?.id ?? "";
   const libraryShowing = activeView === "library";
+  const projectShowing = activeView === "project" && Boolean(selectedProject);
   const gridShowing = libraryShowing && libraryLayout === "grid";
   const carouselShowing = libraryShowing && libraryLayout === "carousel";
 
@@ -2644,9 +2663,16 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
             ><Plus size={20} aria-hidden="true" /></button>
           </div>
         </div>
-        <HeaderLayoutSwitch layout={gridShowing ? "grid" : carouselShowing ? "carousel" : "none"} onChange={returnToLibrary} />
+        <HeaderLayoutSwitch returnLayout={libraryLayout} layout={projectShowing ? "project" : gridShowing ? "grid" : carouselShowing ? "carousel" : "none"} onChange={returnToLibrary} />
         <div className="topbar-actions">
-          <LibrarySort mode={sortMode} onChange={setSortMode} hidden={!libraryShowing} />
+          <HeaderSort
+            scope={projectShowing ? "tracks" : "projects"}
+            mode={projectShowing ? projectSortPreference.sortMode : sortMode}
+            direction={projectSortPreference.sortDirection}
+            onChange={projectShowing ? changeProjectSortMode : setSortMode}
+            onDirectionChange={(direction) => updateProjectSort({ sortDirection: direction })}
+            hidden={!libraryShowing && !projectShowing}
+          />
           <button type="button" className="header-account" onClick={() => setAccountOpen(true)} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
           <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
           {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
@@ -2693,7 +2719,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView key={selectedProject.id} project={selectedProject} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -3325,19 +3351,13 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteP
   </>;
 }
 
-function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
+function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceChange: updateSort, onSortModeChange, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
   const baseGroups = useMemo(() => groupTracks(project), [project]);
-  const [sortPreference, setSortPreference] = useState(() => readProjectPreference(project.id));
   const { sortMode: trackSortMode, sortDirection } = sortPreference;
   const groups = useMemo(
     () => sortProjectGroups(baseGroups, trackSortMode, sortDirection),
     [baseGroups, trackSortMode, sortDirection],
   );
-
-  function updateSort(patch) {
-    setSortPreference((current) => ({ ...current, ...patch }));
-    writeProjectPreference(project.id, patch);
-  }
 
   const [editingGroupId, setEditingGroupId] = useState("");
   const [editingTitle, setEditingTitle] = useState("");
@@ -3454,10 +3474,7 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
   }
 
   function sortGroups(mode) {
-    updateSort({
-      sortMode: mode,
-      sortDirection: mode === "fileCreated" || mode === "fileModified" ? "desc" : "asc",
-    });
+    onSortModeChange(mode);
     setProjectSortOpen(false);
   }
 
@@ -3514,7 +3531,7 @@ function ProjectView({ project, capsules, capsulesLoading, onOpenCapsule, playin
   }
   return <section className="project-screen project-detail-screen view-stack" onKeyDown={selectionKeys}>
     <div className="project-topline">
-      <button className="back-action" type="button" onClick={onBack}><ArrowLeft size={16} />Library</button>
+      <button className="back-action" type="button" onClick={onBack}><ArrowLeft size={16} />{returnLayout === "grid" ? "Grid" : "Carousel"}</button>
     </div>
     <div className="project-detail-layout">
       <div className="project-artwork-rail">

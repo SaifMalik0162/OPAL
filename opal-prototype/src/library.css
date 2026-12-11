@@ -784,7 +784,7 @@
 }
 
 .project-card:hover .project-card-art img {
-  filter: saturate(1.06);
+  filter: var(--cover-colorway, brightness(1)) saturate(1.06);
   transform: scale(1.035);
 }
 
@@ -935,7 +935,7 @@
 }
 
 .wall-sleeve-open:hover img {
-  filter: saturate(1.06);
+  filter: var(--cover-colorway, brightness(1)) saturate(1.06);
   transform: scale(1.035);
 }
 

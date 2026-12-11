@@ -143,7 +143,7 @@
   font-size: 11px;
   background: transparent;
   color: var(--muted);
-  transition: color 180ms ease;
+  transition: color 180ms ease, opacity 160ms ease, transform 240ms ease;
 }
 .top-navigation button > svg { display: none; }
 .topbar .top-navigation button:is(.is-active, :hover) { background: transparent; color: var(--ivory); }
@@ -419,3 +419,27 @@ html[data-platform="macos"] .header-bar { -webkit-app-region: drag; app-region: 
 
 .account-preview-dialog > svg { color: var(--opal-accent-bright); margin-bottom: 12px; }
 .account-preview-dialog > .button { margin-top: 8px; }
+
+/* The inset remains fixed while its capsule grows into the project context. */
+.header-project-state {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ivory);
+  font-size: 11px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 260ms cubic-bezier(.22,1,.36,1), visibility 200ms ease;
+}
+.topbar .top-navigation[data-layout="project"]:not([data-revealed="true"]) .header-layout-option { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-3px); }
+.top-navigation[data-layout="project"]:not([data-revealed="true"]) .header-project-state { opacity: 1; visibility: visible; transform: translateY(0); }
+.header-sort-directions { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--header-edge); }
+@media (prefers-reduced-motion: reduce) {
+  .topbar .top-navigation button, .header-project-state { transition: none; }
+}
+
+.top-navigation:focus-visible { outline: 1px solid var(--ivory); outline-offset: 3px; }
