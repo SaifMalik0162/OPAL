@@ -56,7 +56,8 @@
 .update-available-banner {
   position: fixed;
   z-index: 16;
-  top: 74px;
+  /* Clear the 74px toolbar edge, including the banner's 4px upward float. */
+  top: 94px;
   left: 50%;
   isolation: isolate;
   display: flex;
@@ -102,7 +103,7 @@
 }
 @keyframes update-banner-current { from { transform: translateX(-12%) rotate(-8deg) scale(1); } to { transform: translateX(12%) rotate(10deg) scale(1.15); } }
 @keyframes update-dialog-enter { from { opacity: 0; transform: translateY(7px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (max-width: 760px) { .update-available-banner { top: 128px; } }
+@media (max-width: 760px) { .update-available-banner { top: 84px; } }
 @media (max-width: 420px) { .update-dialog.glass { padding: 20px; border-radius: 22px; } .update-dialog h2 { font-size: 26px; } .update-dialog-actions { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .update-dialog { animation: none; } .update-available-banner { transition: none; } }
 @media (prefers-reduced-transparency: reduce) { .update-modal-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; } }
