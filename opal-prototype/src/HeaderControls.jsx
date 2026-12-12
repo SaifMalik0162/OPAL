@@ -117,7 +117,10 @@ export function HeaderSort({ mode, onChange, hidden, scope = "projects", directi
   return <div ref={rootRef} className={`header-sort${hidden ? " is-placeholder" : ""}`} aria-hidden={hidden || undefined} onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }}>
-    <button type="button" className="header-sort-trigger" aria-label={label} aria-haspopup="menu" aria-expanded={visible} aria-controls={visible ? menuId : undefined} disabled={hidden} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
+    <button type="button" className="header-sort-trigger" aria-label={label} aria-haspopup="menu" aria-expanded={visible} aria-controls={visible ? menuId : undefined} disabled={hidden} onPointerDown={(event) => {
+      // Keep the menu focused until click toggles it, including WebKit's unfocusable button clicks.
+      if (visible && event.button === 0) event.preventDefault();
+    }} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
     }} title={label}><SortAscending className="header-sort-icon" size={19} aria-hidden="true" /><span>{selected.label}</span><CaretDown size={12} aria-hidden="true" /></button>
     {visible && <div ref={menuRef} id={menuId} className="header-sort-menu" role="menu" aria-label={trackScope ? "Sort project tracks" : "Sort projects"} data-popover onKeyDown={(event) => {
