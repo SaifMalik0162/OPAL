@@ -1,6 +1,6 @@
 {
   "name": "opal",
-  "version": "0.1.0-alpha.5.7",
+  "version": "0.1.0-alpha.5.8",
   "private": true,
   "type": "module",
   "scripts": {
