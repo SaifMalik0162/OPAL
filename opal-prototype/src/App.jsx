@@ -1,7 +1,7 @@
 import { carouselSlots } from "./carousel-slots.js";
 import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
-import { HeaderLayoutSwitch, HeaderSort } from "./HeaderControls.jsx";
+import { HeaderLayoutSwitch, HeaderSort, AccountPopover } from "./HeaderControls.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -2036,6 +2036,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
 
   async function openProfile() {
     const shouldOpen = !profileOpen;
+    setAccountOpen(false);
     setProfileOpen(shouldOpen);
     if (shouldOpen) void refreshStorageInfo();
   }
@@ -2673,21 +2674,15 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
             onDirectionChange={(direction) => updateProjectSort({ sortDirection: direction })}
             hidden={!libraryShowing && !projectShowing}
           />
-          <button type="button" className="header-account" onClick={() => setAccountOpen(true)} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
+          <button type="button" className="header-account" onClick={() => { setProfileOpen(false); setAccountOpen((open) => !open); }} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
           <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
+          {accountOpen && <AccountPopover onClose={() => setAccountOpen(false)} />}
           {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
           setProfileOpen(false);
           setUpdateBannerPreview((current) => current + 1);
         } : undefined} onPreviewWhatsNew={IS_DEVELOPMENT_BUILD || APP_VERSION === WHATS_NEW_RELEASE.version ? previewWhatsNew : undefined} onRevealFolder={revealStorageFolder} onExportBackup={exportLibraryBackup} onRestoreBackup={restoreLibraryBackup} onRetryStorage={refreshStorageInfo} onDiagnostics={openDiagnostics} onReplayWelcome={() => { setProfileOpen(false); setWelcomeOpen(true); }} onClose={() => setProfileOpen(false)} />}</div>
       </div>
     </header>
-    {accountOpen && <DialogFrame titleId="account-title" className="info-dialog account-preview-dialog" onClose={() => setAccountOpen(false)}>
-      <button type="button" className="modal-close" aria-label="Close profile" onClick={() => setAccountOpen(false)}><X size={18} /></button>
-      <UserCircle size={36} weight="light" aria-hidden="true" />
-      <h2 id="account-title">Your profile</h2>
-      <p className="dialog-subtitle">Accounts are coming to OPAL. Your library is currently saved on this device.</p>
-      <button type="button" className="button button-primary" onClick={() => setAccountOpen(false)}>Done</button>
-    </DialogFrame>}
     {appearanceOpen && <AppearanceDialog
       appliedAppearance={appearance}
       backgroundUrl={appearanceAssetUrl}
@@ -4147,7 +4142,7 @@ function ProfilePopover({ developmentBadgeVisible, onToggleDevelopmentBadge, nat
         ) : (
           <>
             <p>{storageInfo ? `${storageInfo.projectCount} projects · ${storageInfo.trackCount} tracks` : nativeAvailable ? "Loading storage details…" : "Storage details unavailable in preview."}</p>
-            {storageInfo?.folderPath && <code>{storageInfo.folderPath}</code>}
+
           </>
         )}
       </div>
@@ -4161,12 +4156,13 @@ function ProfilePopover({ developmentBadgeVisible, onToggleDevelopmentBadge, nat
           <CloudCheck size={15} />{updateStatus === "checking" ? "Checking for updates…" : updateAvailable ? "Update available" : "Check for updates"}
         </button>
       </div>
-      <div className="popover-actions settings-library-actions">
+      <details className="settings-library-details"><summary><FolderOpen size={15} /><span>Library & backups</span><CaretDown size={11} /></summary><div className="popover-actions settings-library-actions">
         <button type="button" onClick={onRevealFolder} disabled={!nativeAvailable} title={nativeAvailable ? "Reveal the OPAL library folder" : nativeHint}><FolderOpen size={15} />Reveal library folder</button>
         <button type="button" onClick={onExportBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Export a complete OPAL backup" : nativeHint}><Export size={15} />Export library backup</button>
         <button type="button" onClick={onRestoreBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Restore a complete OPAL backup" : nativeHint}><ArrowSquareOut size={15} />Restore backup</button>
         <button type="button" onClick={onReplayWelcome}><Play size={15} />Replay welcome</button>
       </div>
+      </details>
       {(onPreviewWhatsNew || onPreviewUpdateBanner || onToggleDevelopmentBadge) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
         {onToggleDevelopmentBadge && <button type="button" role="switch" aria-checked={developmentBadgeVisible} onClick={onToggleDevelopmentBadge}><span className="settings-badge-indicator" aria-hidden="true">{developmentBadgeVisible && <Check size={11} />}</span>Show development badge</button>}
         {onPreviewWhatsNew && <button type="button" onClick={onPreviewWhatsNew}><Sparkle size={15} />{IS_DEVELOPMENT_BUILD ? `Preview ${WHATS_NEW_RELEASE.label} card` : `What’s new in ${WHATS_NEW_RELEASE.label}`}</button>}

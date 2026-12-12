@@ -417,8 +417,6 @@ html[data-platform="macos"] .header-bar { -webkit-app-region: drag; app-region: 
   border-color: var(--opal-accent);
 }
 
-.account-preview-dialog > svg { color: var(--opal-accent-bright); margin-bottom: 12px; }
-.account-preview-dialog > .button { margin-top: 8px; }
 
 /* The inset remains fixed while its capsule grows into the project context. */
 .header-project-state {
@@ -443,3 +441,73 @@ html[data-platform="macos"] .header-bar { -webkit-app-region: drag; app-region: 
 }
 
 .top-navigation:focus-visible { outline: 1px solid var(--ivory); outline-offset: 3px; }
+
+/* Header panels share the sort menu's quiet glass and flat rows. */
+.topbar :is(.profile-popover, .account-popover) {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 18px);
+  right: 0;
+  box-sizing: border-box;
+  width: min(264px, calc(100vw - 32px));
+  max-height: calc(var(--layout-viewport-height, 100dvh) - 110px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--header-edge);
+  border-radius: 18px;
+  color: var(--ivory);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface-raised) 94%, var(--opal-accent)), var(--surface-raised)), var(--night);
+  box-shadow: inset 0 1px 0 var(--header-light), 0 8px 24px var(--header-shadow), 0 24px 50px color-mix(in srgb, var(--header-shadow) 48%, transparent);
+  transform-origin: top right;
+  animation: header-sort-reveal 190ms cubic-bezier(.2,.8,.3,1) both;
+}
+.topbar :is(.profile-popover, .account-popover) .profile-heading { display: flex; align-items: center; gap: 8px; padding: 3px 7px 8px; border: 0; }
+.topbar :is(.profile-popover, .account-popover) .profile-heading h2 { flex: 1; font-family: inherit; line-height: 1.4; font-size: 11px; font-weight: 500; letter-spacing: .01em; }
+.topbar :is(.profile-popover, .account-popover) .popover-close { width: 25px; height: 25px; background: transparent; color: var(--muted); }
+.topbar :is(.profile-popover, .account-popover) .popover-close:hover { background: color-mix(in srgb, var(--text-overlay-ink) 8%, transparent); color: var(--ivory); transform: none; }
+.topbar .profile-popover .storage-card { margin: 0 3px 6px; padding: 10px 6px 12px; border: 0; border-bottom: 1px solid var(--header-edge); border-radius: 0; background: transparent; box-shadow: none; }
+.topbar .profile-popover .storage-card-heading { gap: 10px; font-size: 10px; }
+.topbar .profile-popover .storage-card-heading svg { width: 15px; color: var(--muted); }
+.topbar .profile-popover .storage-card p { margin: 5px 0 0 25px; font-size: 9px; }
+.topbar .profile-popover .settings-appearance-action { min-height: 45px; margin: 0; padding: 6px 9px; gap: 10px; grid-template-columns: 15px 1fr 12px; border: 0; border-radius: 11px; background: transparent; box-shadow: none; }
+.topbar .profile-popover .settings-appearance-action:hover { background: color-mix(in srgb, var(--text-overlay-ink) 8%, transparent); }
+.topbar .profile-popover .settings-appearance-icon, .topbar .profile-popover .settings-appearance-chevron { color: var(--muted); }
+.topbar .profile-popover .settings-appearance-copy { gap: 2px; }
+.topbar .profile-popover .settings-appearance-copy strong { font-size: 10px; }
+.topbar .profile-popover .settings-appearance-copy small { font-size: 9px; }
+.topbar .profile-popover .popover-actions { margin-top: 2px; gap: 1px; }
+.topbar .profile-popover .popover-actions button { min-height: 34px; padding: 7px 9px; font-size: 10px; color: var(--ivory); }
+.topbar .profile-popover .popover-actions button svg { color: var(--muted); }
+.topbar .profile-popover .settings-library-details { margin: 3px 0 0; padding-top: 3px; border-top: 1px solid var(--header-edge); }
+.topbar .profile-popover .settings-library-details summary { display: flex; align-items: center; gap: 10px; min-height: 35px; padding: 0 9px; border-radius: 10px; font-size: 10px; cursor: pointer; list-style: none; }
+.settings-library-details summary span { flex: 1; }
+.settings-library-details summary svg { color: var(--muted); }
+.settings-library-details summary::-webkit-details-marker { display: none; }
+.settings-library-details[open] summary > svg:last-child { rotate: 180deg; }
+.topbar .profile-popover .settings-library-actions { border: 0; margin: 0; padding: 0; }
+.topbar .profile-popover .settings-release-details { margin-top: 3px; padding: 9px 9px 5px; border-color: var(--header-edge); }
+.topbar .profile-popover .popover-footer { margin: 5px 3px 0; padding: 6px 4px 0; border-color: var(--header-edge); font-size: 8px; }
+.topbar .profile-popover .popover-footer button { font-size: 9px; color: var(--muted); }
+.account-wip-pill { padding: 3px 6px; border: 1px solid var(--header-edge); border-radius: 99px; color: var(--muted); font-size: 8px; letter-spacing: .06em; }
+.account-identity { display: flex; align-items: center; gap: 10px; margin: 6px 8px 10px; }
+.account-avatar { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--header-edge); border-radius: 50%; background: color-mix(in srgb, var(--text-overlay-ink) 4%, transparent); color: var(--muted); }
+.account-identity > div { display: grid; gap: 4px; }
+.account-identity strong { font-size: 11px; font-weight: 500; }
+.account-identity > div > span { font-size: 9px; color: var(--muted); }
+.account-preview-notice { margin: 0 8px 12px; max-width: 210px; color: var(--muted); font-size: 9px; line-height: 1.6; }
+.account-preview-actions { padding: 5px 0; border-block: 1px solid var(--header-edge); }
+.account-popover .account-preview-actions button { display: grid; grid-template-columns: 16px 1fr 12px; align-items: center; gap: 10px; width: 100%; padding: 10px 9px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); text-align: left; opacity: .55; cursor: not-allowed; }
+.account-preview-actions button > span { display: grid; gap: 4px; }
+.account-preview-actions strong { font: inherit; font-size: 10px; font-weight: 400; }
+.account-preview-actions small { font-size: 9px; }
+.account-preview-footer { display: grid; gap: 9px; padding: 8px 1px 4px; text-align: center; }
+.account-popover .account-preview-footer button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 34px; border: 1px solid var(--header-edge); border-radius: 11px; background: color-mix(in srgb, var(--text-overlay-ink) 4%, transparent); color: var(--muted); font: inherit; font-size: 10px; opacity: .5; cursor: not-allowed; }
+.account-preview-footer > span { font-size: 8px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .topbar :is(.profile-popover, .account-popover) { animation: none; } }
+
+/* Override legacy theme popover glass so every header panel has one opaque surface. */
+.opal-app .topbar :is(.header-sort-menu, .profile-popover, .account-popover) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface-raised) 94%, var(--opal-accent)), var(--surface-raised)), var(--night);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

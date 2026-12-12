@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { CaretDown, Check, ClockCounterClockwise, CalendarBlank, SortAscending, SortDescending, ListNumbers, Cards, SquaresFour } from "@phosphor-icons/react";
+import { CaretDown, Check, ClockCounterClockwise, CalendarBlank, SortAscending, SortDescending, ListNumbers, Cards, SquaresFour, UserCircle, CloudCheck, LockKey, SignIn, CaretRight, X } from "@phosphor-icons/react";
 import { useOverlayLayer } from "./useOverlayLayer.js";
 
 export function HeaderLayoutSwitch({ layout, onChange, returnLayout = "carousel" }) {
@@ -140,5 +140,29 @@ export function HeaderSort({ mode, onChange, hidden, scope = "projects", directi
         {directionOptions.map(({ value, label, Icon }) => <button key={value} type="button" role="menuitemradio" aria-checked={direction === value} tabIndex={direction === value ? 0 : -1} onClick={() => { onDirectionChange(value); setOpen(false); }}><Icon size={15} aria-hidden="true" /><span>{label}</span><Check className="header-sort-check" size={13} aria-hidden="true" /></button>)}
       </div>}
     </div>}
+  </div>;
+}
+
+
+export function AccountPopover({ onClose }) {
+  const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useOverlayLayer({ elementRef: panelRef, trapFocus: true, onEscape: () => onCloseRef.current() });
+  useEffect(() => {
+    const closeOutside = (event) => {
+      if (!panelRef.current?.contains(event.target) && !event.target.closest?.(".header-account")) onCloseRef.current();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+  return <div ref={panelRef} className="account-popover" data-popover role="dialog" aria-label="Account preview" aria-describedby="account-preview-notice">
+    <div className="profile-heading"><h2>Account</h2><span className="account-wip-pill">WIP</span><button type="button" className="popover-close" onClick={onClose} aria-label="Close account"><X size={14} /></button></div>
+    <div className="account-identity"><span className="account-avatar"><UserCircle size={34} weight="light" aria-hidden="true" /></span><div><strong>Your space in OPAL</strong><span>Not signed in</span></div></div>
+    <p id="account-preview-notice" className="account-preview-notice">Work in progress. Accounts aren’t available yet.</p>
+    <div className="account-preview-actions" aria-label="Upcoming account features">
+      {[{ label: "Profile", detail: "Name, photo & username", Icon: UserCircle }, { label: "Account & security", detail: "Email & sign-in methods", Icon: LockKey }, { label: "Sync & storage", detail: "Your library across devices", Icon: CloudCheck }].map(({ label, detail, Icon }) => <button type="button" key={label} disabled><Icon size={16} aria-hidden="true" /><span><strong>{label}</strong><small>{detail}</small></span><CaretRight size={12} aria-hidden="true" /></button>)}
+    </div>
+    <div className="account-preview-footer"><button type="button" disabled><SignIn size={15} aria-hidden="true" /><span>Sign in or create account</span></button><span>Your library stays on this device.</span></div>
   </div>;
 }
