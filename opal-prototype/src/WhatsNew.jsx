@@ -1,36 +1,31 @@
 import React from "react";
-import { ArrowCircleLeft, ArrowUUpLeft, Bell, DotsThree, Headphones, NotePencil, Play } from "@phosphor-icons/react";
-import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
+import { ArrowCircleLeft, SlidersHorizontal, SortAscending, GearSix, Sparkle, MagnifyingGlass, Plus, UserCircle } from "@phosphor-icons/react";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.7",
-  label: "Alpha 5.7",
-  summary: "You can undo moment changes now, plus a few fixes and small tweaks around the library.",
+  version: "0.1.0-alpha.5.8",
+  label: "Alpha 5.8",
+  summary: "A cleaner toolbar, tidier panels, and small details that make your library feel better.",
 };
 
 const highlights = [
-  { Icon: ArrowUUpLeft, title: "Undo moments", detail: "Made a mistake? Press ⌘/Ctrl Z to undo a moment change." },
-  { Icon: Bell, title: "Smoother banners", detail: "Banners fade out now and sit above the carousel cards." },
-  { Icon: DotsThree, title: "Version menu fix", detail: "Fixed the app going blank after closing version actions." },
-  { Icon: Headphones, title: "Listen in the middle", detail: "Listen is now the main carousel button, with Tracks on the right." },
-  { Icon: ArrowCircleLeft, title: "An easier way back", detail: "Listen now says Back to Carousel or Back to Grid, depending on where you opened it." },
+  { Icon: SlidersHorizontal, title: "One glass toolbar", detail: "Search, add, switch views, and open settings from one unified bar." },
+  { Icon: SortAscending, title: "Sort where you are", detail: "The toolbar sorts projects in your library and tracks inside a project." },
+  { Icon: ArrowCircleLeft, title: "A clearer way back", detail: "Back labels remember Grid or Carousel. Hover over Project in the toolbar to return." },
+  { Icon: GearSix, title: "Quieter panels", detail: "Simpler settings and an account preview. Accounts are still a work in progress." },
+  { Icon: Sparkle, title: "General polish & bug fixes", detail: "Small improvements and fixes throughout OPAL." },
 ];
 
 function ReleasePreview() {
   return <div className="whats-new-art-panel" aria-hidden="true">
-    <span className="whats-new-art-brand"><img src="/opal-mark.png" alt="" />OPAL</span>
-    <div className="whats-new-listen-preview">
-      <img className="whats-new-preview-artwork" src={DEFAULT_COVER_ARTWORK} alt="" />
-      <span className="whats-new-preview-title"><Headphones size={15} />Listen</span>
-      <div className="whats-new-preview-player">
-        <span className="whats-new-preview-play"><Play size={13} weight="fill" /></span>
-        <div className="whats-new-preview-waveform">
-          {Array.from({ length: 36 }, (_, index) => <span key={index} style={{ height: `${24 + (index * 17) % 69}%` }} />)}
-          <i className="whats-new-preview-moment" style={{ left: "28%" }} />
-          <i className="whats-new-preview-moment" style={{ left: "72%" }} />
-        </div>
-        <NotePencil size={14} />
+    <div className="whats-new-header-preview">
+      <div className="release-toolbar">
+        <span className="release-toolbar-leading">
+          <span className="release-toolbar-brand"><img src="/opal-mark.png" alt="" /><span>OPAL</span></span>
+          <span className="release-toolbar-tools"><MagnifyingGlass /><i /><Plus /></span>
+        </span>
+        <span className="release-toolbar-layout"><span>Carousel</span><span>Grid</span></span>
+        <span className="release-toolbar-trailing"><span className="release-toolbar-tools release-toolbar-actions"><SortAscending /><i /><UserCircle /><i /><GearSix /></span></span>
       </div>
     </div>
   </div>;
