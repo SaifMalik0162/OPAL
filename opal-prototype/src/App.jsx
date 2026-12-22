@@ -4452,7 +4452,29 @@ function QueuePopover({ project, currentIndex, onSelect, onClose }) {
 function CreateProjectPrompt({ onClose, onCreate }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  return <DialogFrame titleId="create-title" onClose={onClose}><button className="modal-close" type="button" onClick={onClose} aria-label="Close create project prompt"><X size={18} /></button><h2 id="create-title">New project</h2><form onSubmit={(event) => { event.preventDefault(); onCreate(title, description); }}><div className="modal-field"><label htmlFor="project-title">Title</label><input id="project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Project title" required /></div><div className="modal-field"><label htmlFor="project-description">Description <span>Optional</span></label><textarea id="project-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description" /></div><button className="button button-primary modal-cta" type="submit">Create <ArrowUpRight size={14} /></button></form></DialogFrame>;
+  return (
+    <DialogFrame titleId="create-title" onClose={onClose} className="new-project-dialog">
+      <button className="modal-close" type="button" onClick={onClose} aria-label="Close create project prompt">
+        <X size={18} />
+      </button>
+      <h2 id="create-title">New project</h2>
+      <form onSubmit={(event) => { event.preventDefault(); onCreate(title, description); }}>
+        <div className="modal-field">
+          <label htmlFor="project-title">Title</label>
+          <input id="project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Project title" required />
+        </div>
+        <div className="modal-field">
+          <label htmlFor="project-description">Description <span>Optional</span></label>
+          <textarea id="project-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description" />
+        </div>
+        <div className="new-project-footer">
+          <button className="button button-primary modal-cta" type="submit">
+            <span>Create</span><ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
 }
 
 function ProjectEditorPrompt({ project, onClose, onSave }) {

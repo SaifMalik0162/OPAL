@@ -975,3 +975,140 @@
 .version-menu .track-menu-danger svg {
   color: var(--danger-text, #f6c8d3);
 }
+
+/* New project uses the same tinted glass and inset controls as the library toolbar. */
+:root .import-prompt.new-project-dialog {
+  width: min(100%, 440px);
+  padding: 34px 30px 28px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text-overlay-ink) 28%, transparent);
+  border-radius: 28px;
+  color: var(--ivory);
+  background:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--text-overlay-ink) 10%, transparent), transparent 68%),
+    linear-gradient(150deg, color-mix(in srgb, var(--glass-strong) 92%, var(--opal-accent) 8%), var(--glass-strong));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--text-overlay-ink) 24%, transparent),
+    inset 0 -1px color-mix(in srgb, var(--surface-inset-ink) 24%, transparent),
+    0 24px 80px color-mix(in srgb, var(--surface-inset-ink) 38%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.15);
+  backdrop-filter: blur(28px) saturate(1.15);
+}
+
+.new-project-dialog h2 {
+  color: var(--ivory);
+  font-style: normal;
+  margin: 5px 30px 29px 0;
+  font-size: 36px;
+  line-height: 1.1;
+  letter-spacing: -.055em;
+}
+.new-project-dialog .modal-close {
+  top: 17px;
+  right: 17px;
+  width: 29px;
+  height: 29px;
+  border: 1px solid var(--surface-line);
+  background: var(--surface-glass);
+  transition: background .16s ease, transform .16s ease;
+}
+.new-project-dialog .modal-close:hover { background: var(--accent-wash); transform: rotate(5deg); }
+.new-project-dialog form { gap: 21px; margin: 0; }
+.new-project-dialog .modal-field { gap: 9px; }
+.new-project-dialog .modal-field label {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: .015em;
+}
+.new-project-dialog .modal-field label span { font-weight: 400; }
+:root .new-project-dialog .modal-field :is(input, textarea) {
+  padding: 13px 15px;
+  border: 1px solid var(--surface-line);
+  border-radius: 14px;
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--surface-inset-ink) 28%, transparent),
+    color-mix(in srgb, var(--surface-inset-ink) 16%, transparent));
+  box-shadow: inset 0 2px 6px color-mix(in srgb, var(--surface-inset-ink) 14%, transparent),
+    0 1px color-mix(in srgb, var(--text-overlay-ink) 5%, transparent);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+:root .new-project-dialog .modal-field input {
+  min-height: 52px;
+  font-size: 16px;
+  font-weight: 450;
+  letter-spacing: -.015em;
+}
+:root .new-project-dialog .modal-field textarea { min-height: 96px; max-height: 180px; line-height: 1.55; }
+:root .new-project-dialog .modal-field :is(input, textarea):focus {
+  border-color: var(--accent-outline);
+  background: color-mix(in srgb, var(--surface-inset-ink) 33%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-wash),
+    inset 0 1px 4px color-mix(in srgb, var(--surface-inset-ink) 14%, transparent);
+}
+.new-project-footer {
+  padding-top: 3px;
+  margin-top: 1px;
+}
+.new-project-dialog .modal-cta {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 12px 46px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--opal-accent-bright) 58%, transparent);
+  border-radius: 999px;
+  color: var(--accent-foreground);
+  background:
+    radial-gradient(ellipse at 38% 0%, color-mix(in srgb, white 30%, transparent), transparent 75%),
+    linear-gradient(105deg, var(--accent-gloss), color-mix(in srgb, var(--accent-gloss) 44%, var(--opal-accent)) 45%, var(--opal-accent));
+  box-shadow: inset 0 1px color-mix(in srgb, white 48%, transparent),
+    inset 0 -1px color-mix(in srgb, var(--surface-inset-ink) 12%, transparent),
+    0 5px 18px var(--accent-wash),
+    0 2px 5px color-mix(in srgb, var(--surface-inset-ink) 18%, transparent);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .015em;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.new-project-dialog .modal-cta svg {
+  position: absolute;
+  right: 18px;
+  opacity: .76;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.new-project-dialog .modal-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px color-mix(in srgb, white 58%, transparent),
+    inset 0 -1px color-mix(in srgb, var(--surface-inset-ink) 12%, transparent),
+    0 7px 23px var(--accent-wash),
+    0 3px 7px color-mix(in srgb, var(--surface-inset-ink) 20%, transparent);
+}
+.new-project-dialog .modal-cta:hover svg { opacity: 1; transform: translate(2px, -2px); }
+.new-project-dialog .modal-cta:active { transform: translateY(0) scale(.99); }
+.new-project-dialog button:focus-visible { outline: 2px solid var(--accent-outline); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .new-project-dialog { animation: new-project-arrive .24s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes new-project-arrive {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+    to { opacity: 1; transform: none; }
+  }
+}
+@media (max-width: 470px), (max-height: 600px) {
+  :root .import-prompt.new-project-dialog { padding: 25px; border-radius: 23px; }
+  .new-project-dialog h2 { font-size: 33px; margin-bottom: 22px; }
+  .new-project-dialog form { gap: 16px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .import-prompt.new-project-dialog {
+    background: var(--night-soft);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
