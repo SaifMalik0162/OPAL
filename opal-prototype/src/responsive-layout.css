@@ -86,8 +86,10 @@
     font-size: clamp(10px, 1.9cqw, calc(16px * var(--layout-scale)));
   }
 
-  .opal-app[data-view="library"] .caption-open { font-size: calc(16px * var(--layout-scale)); }
-  .opal-app[data-view="library"] .library-carousel-actions { margin-top: calc(16px * var(--layout-scale)); }
+  .opal-app[data-view="library"] .library-carousel-actions {
+    margin-top: calc(16px * var(--layout-scale));
+    font-size: calc(16px * var(--layout-scale));
+  }
 
   .player-shell {
     zoom: var(--layout-scale);

@@ -1540,7 +1540,12 @@
   --yaw: -55deg;
 }
 
-.opal-app[data-view="library"] .library-carousel-actions { margin-top: 16px; }
+.opal-app[data-view="library"] .library-carousel-actions {
+  --caption-padding-block: 2px;
+  min-height: calc(max(1.3em, 16px) + 2 * var(--caption-padding-block));
+  margin-top: 16px;
+  font-size: 16px;
+}
 
 .library-sleeve-back .projects-preview-list button:focus-visible { outline-offset: -2px; }
 
@@ -1550,13 +1555,13 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 2px 4px;
+  padding: var(--caption-padding-block) 4px;
   overflow: hidden;
   border: 0;
   background: transparent;
   color: color-mix(in srgb, var(--text-overlay-ink) 82%, transparent);
   cursor: pointer;
-  font-size: 16px;
+  font-size: inherit;
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1599,7 +1604,7 @@
     --far-offset: 32cqw;
   }
 
-  .opal-app[data-view="library"] .caption-open { font-size: 13px; }
+  .opal-app[data-view="library"] .library-carousel-actions { font-size: 13px; }
   .opal-app[data-view="library"] .carousel-control {
     width: 34px;
     height: 34px;
