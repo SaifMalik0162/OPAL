@@ -503,7 +503,7 @@ export function ListenSurface({
       else onTogglePlayback?.();
     }}
   >
-    <div className="listen-atmosphere" aria-hidden="true">
+    <div className="listen-atmosphere" data-playing={isPlaying} aria-hidden="true">
       {project?.artwork && <img key={project.artwork} className="listen-color-wash" src={project.artwork} alt="" />}
       <div className="listen-color-ribbon listen-color-ribbon-near" />
       <div className="listen-color-ribbon listen-color-ribbon-far" />

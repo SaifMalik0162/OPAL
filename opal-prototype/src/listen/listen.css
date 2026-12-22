@@ -713,6 +713,10 @@
   animation-duration: 11s;
   animation-delay: -4s;
 }
+.listen-atmosphere[data-playing="false"] :is(.listen-color-wash, .listen-color-ribbon) {
+  animation-play-state: paused;
+}
+
 @keyframes listen-cover-current {
   0% { transform: translate3d(-24%, -17%, 0) rotate(-24deg) scale(1.25); }
   48% { transform: translate3d(18%, -9%, 0) rotate(8deg) scale(1.75); }
