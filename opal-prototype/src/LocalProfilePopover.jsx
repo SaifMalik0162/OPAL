@@ -3,22 +3,7 @@ import { Camera, Check, PencilSimple, UserCircle, X } from "@phosphor-icons/reac
 import { useOverlayLayer } from "./useOverlayLayer.js";
 import { cleanProfile, readLocalProfile, saveLocalProfile } from "./local-profile.js";
 import "./local-profile.css";
-
-async function preparePhoto(file) {
-  if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) throw new Error("Choose an image smaller than 10 MB.");
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
-    const size = Math.min(image.naturalWidth, image.naturalHeight);
-    const context = canvas.getContext("2d");
-    context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 256, 256);
-    return canvas.toDataURL("image/jpeg", .85);
-  } finally { URL.revokeObjectURL(url); }
-}
+import { prepareProfilePhoto } from "./profile-photo.js";
 
 export function LocalProfilePopover({ stats, onClose }) {
   const panelRef = useRef(null), fileRef = useRef(null), nameRef = useRef(null);
@@ -31,29 +16,33 @@ export function LocalProfilePopover({ stats, onClose }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const photoRequestRef = useRef(0);
+  const photoAbortRef = useRef(null);
   useOverlayLayer({ elementRef: panelRef, trapFocus: true, onEscape: () => closeRef.current() });
   useEffect(() => {
     const outside = event => { if (!panelRef.current?.contains(event.target) && !event.target.closest?.(".header-account")) closeRef.current(); };
     document.addEventListener("pointerdown", outside);
-    return () => { document.removeEventListener("pointerdown", outside); photoRequestRef.current++; };
+    return () => { document.removeEventListener("pointerdown", outside); photoRequestRef.current++; photoAbortRef.current?.abort(); };
   }, []);
   useEffect(() => { if (editing) nameRef.current?.focus(); }, [editing]);
   const visible = editing ? draft : profile;
   const initials = visible.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => Array.from(part)[0]).join("").toLocaleUpperCase();
   const minutes = Math.floor(stats.durationMs / 60000);
   const audio = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
-  function cancel() { photoRequestRef.current++; setPhotoBusy(false); setDraft(profile); setEditing(false); setError(""); }
+  function cancel() { photoRequestRef.current++; photoAbortRef.current?.abort(); setPhotoBusy(false); setDraft(profile); setEditing(false); setError(""); }
   async function choosePhoto(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     const request = ++photoRequestRef.current;
+    photoAbortRef.current?.abort();
+    const controller = new AbortController();
+    photoAbortRef.current = controller;
     setPhotoBusy(true); setError("");
     try {
-      const photo = await preparePhoto(file);
+      const photo = await prepareProfilePhoto(file, { signal: controller.signal });
       if (request === photoRequestRef.current) setDraft(value => ({ ...value, photo }));
     } catch (failure) { if (request === photoRequestRef.current) setError(failure.message || "That image couldn’t be opened. Try another."); }
-    finally { if (request === photoRequestRef.current) setPhotoBusy(false); }
+    finally { if (request === photoRequestRef.current) { photoAbortRef.current = null; setPhotoBusy(false); } }
   }
   function save(event) {
     event.preventDefault();

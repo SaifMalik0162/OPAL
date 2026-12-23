@@ -144,3 +144,6 @@
   .whats-new-copy { padding: 19px 22px; }
   .whats-new-copy h2 { font-size: clamp(32px, 8vw, 42px); }
 }
+
+.import-prompt .whats-new-hotfix { margin: 12px 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.whats-new-hotfix strong { color: var(--ivory); font-weight: 600; margin-right: 5px; }
