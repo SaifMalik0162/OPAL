@@ -1,0 +1,108 @@
+/* The workspaces share OPAL's surfaces and appearance tokens. */
+.modal-backdrop .a6-dialog {
+  width: min(1120px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  height: min(820px, calc(100dvh - 48px));
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--surface-line, var(--line));
+  border-radius: 24px;
+  background: var(--surface-deep);
+  color: var(--ivory);
+  box-shadow: var(--shadow);
+}
+.modal-backdrop .a6-inbox { width: min(940px, calc(100vw - 48px)); height: auto; }
+.modal-backdrop .a6-edit { width: min(580px, calc(100vw - 48px)); height: auto; }
+.a6-content { padding: clamp(20px, 3vw, 36px); display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.a6-content h2 { font-family: Georgia, serif; font-size: clamp(34px, 4vw, 48px); font-weight: 400; letter-spacing: -.06em; line-height: 1.04; margin: 4px 0; }
+.a6-content h3 { font-size: 23px; font-weight: 550; letter-spacing: -.035em; margin: 7px 0; }
+.a6-content p { margin: 5px 0; line-height: 1.55; }
+.a6-content small, .a6-top, .a6-kicker { color: var(--muted); }
+.a6-content small { font-size: 12px; line-height: 1.5; }
+.a6-kicker { font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.a6-top, .a6-heading, .a6-footer, .a6-transport, .a6-tools { display: flex; align-items: center; gap: 12px; }
+.a6-top, .a6-heading { justify-content: space-between; }
+.a6-heading { align-items: flex-end; }
+.a6-footer { justify-content: flex-end; border-top: 1px solid var(--surface-line); padding-top: 16px; }
+.a6-footer small { margin-right: auto; }
+.a6-content button, .a6-inline-action button {
+  font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
+  border: 1px solid var(--surface-line, var(--line)); border-radius: 12px;
+  background: var(--surface-glass, var(--glass)); color: var(--ivory);
+  padding: 9px 14px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background .15s ease, border-color .15s ease;
+}
+.a6-content button:hover:not(:disabled), .a6-inline-action button:hover { background: var(--accent-wash); border-color: var(--accent-outline); }
+.a6-content button:disabled { opacity: .48; cursor: default; }
+.a6-content .a6-primary, .a6-content .a6-play, .a6-segment button[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-foreground); border-color: transparent;
+}
+.a6-content .a6-primary:hover:not(:disabled), .a6-content .a6-play:hover { background: var(--opal-accent-bright, var(--accent)); }
+.a6-content .a6-quiet, .a6-content .a6-link { background: transparent; }
+.a6-content .a6-link { border: 0; min-height: 30px; padding: 4px 0; color: var(--accent); }
+.a6-content :focus-visible, .a6-inline-action button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.a6-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.a6-version, .a6-surface {
+  border: 1px solid var(--surface-line); border-radius: 20px;
+  background: var(--surface-raised); padding: clamp(16px, 2vw, 26px); min-width: 0;
+}
+.a6-version { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.a6-version.selected { border-color: var(--accent-outline); background: var(--accent-wash); }
+.a6-content select, .a6-content input:not([type=range]):not([type=checkbox]), .a6-content textarea {
+  width: 100%; min-width: 0; border: 1px solid var(--surface-line); border-radius: 10px;
+  background: var(--surface-deep); color: var(--ivory); font: inherit; font-size: 14px; padding: 10px 12px;
+}
+.a6-content select { cursor: pointer; }
+.a6-version select { font-weight: 600; font-size: 18px; }
+.a6-content textarea { min-height: 110px; resize: vertical; }
+.a6-surface { display: flex; flex-direction: column; gap: 14px; }
+.a6-transport { justify-content: center; }
+.a6-segment { display: flex; padding: 3px; border: 1px solid var(--surface-line); border-radius: 13px; }
+.a6-segment button { border: 0; min-height: 32px; min-width: 38px; padding: 5px 10px; background: transparent; border-radius: 9px; }
+.a6-content .a6-play { border-radius: 50%; width: 44px; height: 44px; padding: 0; }
+.a6-time { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.a6-wave { position: relative; height: 100px; overflow: hidden; border-radius: 13px; background: var(--surface-deep); border: 1px solid var(--surface-line); }
+.a6-wave .waveform-layer { position: absolute; inset: 8px; pointer-events: none; }
+.a6-wave .waveform-layer canvas { width: 100%; height: 100%; }
+.a6-wave .waveform-layer-active { opacity: .3; }
+.a6-wave input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.a6-wave:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.a6-range { position: absolute; top: 0; bottom: 0; background: var(--accent-wash); border-inline: 1px solid var(--accent); pointer-events: none; }
+.a6-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+.a6-tools { flex-wrap: wrap; }
+.a6-tools button[aria-pressed="true"] { border-color: var(--accent-outline); background: var(--accent-wash); }
+.a6-field, .a6-row-fields label { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: var(--muted); }
+.a6-inbox-list { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; }
+.a6-inbox-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(220px,.8fr); gap: 12px 24px; padding: 17px 0; border-bottom: 1px solid var(--surface-line); }
+.a6-inbox-row > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.a6-inbox-row strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a6-row-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.a6-inbox-row .a6-row-fields { grid-column: 1 / -1; display: grid; padding: 12px; border-radius: 12px; background: var(--surface-glass); }
+.a6-review-grid { display: grid; grid-template-columns: minmax(180px,.65fr) minmax(0,2fr); gap: 16px; align-items: start; }
+.a6-review-list { display: flex; flex-direction: column; gap: 5px; max-height: 50vh; overflow: auto; }
+.a6-review-list button { align-items: flex-start; flex-direction: column; text-align: left; background: transparent; border-color: transparent; padding: 12px; }
+.a6-review-list button[aria-current="step"] { background: var(--accent-wash); border-color: var(--accent-outline); }
+.a6-review-grid .a6-footer { grid-column: 1/-1; }
+.a6-review-note { font-size: 16px; overflow-wrap: anywhere; }
+.a6-summary { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6; }
+.a6-status { color: var(--accent); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.a6-error { color: var(--danger-text, #f1a9ba); font-size: 13px; }
+.a6-inline-action { margin: 10px 0; }
+@media (max-width: 760px), (max-height: 630px) {
+  .modal-backdrop .a6-dialog { max-height: calc(100dvh - 24px); width: calc(100vw - 24px); height: auto; }
+  .a6-content { gap: 15px; padding: 18px; }
+  .a6-review-grid { grid-template-columns: 1fr; }
+  .a6-review-list { max-height: 140px; }
+  .a6-inbox-row, .a6-row-fields { grid-template-columns: 1fr; }
+  .a6-heading { flex-wrap: wrap; }
+}
+@media (max-width: 480px) { .a6-pair { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .a6-content button { transition: none; } }
+
+.a6-note-editor { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.a6-note-editor label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.a6-note-editor textarea { width: 100%; min-height: 54px; resize: vertical; background: var(--surface-deep); color: var(--ivory); border: 1px solid var(--surface-line); border-radius: 10px; padding: 9px 12px; font: inherit; }
+.a6-note-editor button { align-self: flex-start; }
+
+.a6-review-sidebar { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

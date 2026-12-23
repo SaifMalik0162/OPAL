@@ -48,6 +48,7 @@ import { createInitialListenState, listenStateReducer } from "./listen/listen-st
 import { useOverlayLayer } from "./useOverlayLayer.js";
 import { hasActiveOverlay } from "./overlay-coordinator.js";
 import { DialogFrame } from "./DialogFrame.jsx";
+import { AlphaWorkspace, VersionNoteEditor } from "./alpha-six/AlphaWorkspace.jsx";
 import {
   ArrowsDownUp,
   ArrowCounterClockwise,
@@ -342,6 +343,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     return () => delete document.documentElement.dataset.platform;
   }, []);
   const [activeView, setActiveView] = useState("library");
+  const [alphaWorkspace, setAlphaWorkspace] = useState(null);
   const [libraryLayout, setLibraryLayout] = useState("carousel");
   const libraryPositionRef = useRef(null);
   const coverTransitionRef = useRef(null);
@@ -868,7 +870,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     getCurrentWindow().onDragDropEvent(({ payload }) => {
       if (cancelled) return;
       if (activeView === "project" && payload.type === "drop" && selectedId && payload.paths.length) {
-        void runImport(selectedId, payload.paths, false);
+        void openInbox(selectedId, payload.paths);
         return;
       }
       if (activeView !== "library") return;
@@ -889,7 +891,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           setError("An import is already running. Try again when it finishes.");
           return;
         }
-        void runImport(target.projectId, payload.paths, false);
+        void openInbox(target.projectId, payload.paths);
         return;
       }
 
@@ -2322,6 +2324,20 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setAddTracksTarget({ projectId, groupId });
   }
 
+  async function openInbox(projectId, paths, groupId = "") {
+    if (!(await flushNoteSave())) return;
+    if (!projects.some(p => p.id === projectId)) return;
+    setImportOpen(false);
+    setAlphaWorkspace({mode: "inbox", projectId, paths, originGroup: groupId});
+  }
+
+  async function openAlpha(mode, project, track = null, other = null, passage = null) {
+    if (!project || !(await flushNoteSave())) return;
+    stopPlayback();
+    setTrackInfo(null);
+    setAlphaWorkspace({mode, projectId: project.id, track, other, passage});
+  }
+
   async function pickLocalAudioFiles(projectId, groupId = "") {
     if (!projectId || !isTauri()) return;
     if (importActiveProjectsRef.current.has(projectId)) {
@@ -2332,7 +2348,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     }
     const choice = await open({ multiple: true, directory: false, filters: AUDIO_FILTERS });
     const paths = Array.isArray(choice) ? choice : choice ? [choice] : [];
-    if (paths.length) runImport(projectId, paths, false, groupId);
+    if (paths.length) await openInbox(projectId, paths, groupId);
   }
 
   function openAppleMusicLink(projectId) {
@@ -2719,7 +2735,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenReview={() => openAlpha("review", selectedProject)} onOpenPending={() => openAlpha("pending", selectedProject)} onCompareMoment={(a,b,m) => openAlpha("compare", selectedProject, a, b, m)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -2863,6 +2879,12 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       isPlaying={playingTrackId === trackInfo.track.id && playbackState === "playing"}
       playbackProgress={playingTrackId === trackInfo.track.id ? progressValue : 0}
       onTogglePlay={() => playLibraryTrack(trackInfo.project, trackInfo.track)}
+      onCompare={(a, b) => openAlpha("compare", trackInfo.project, a, b)}
+      onPromote={async (version) => {
+        const updated = await promoteVersion(version, trackInfo.project.id);
+        if (!updated) throw new Error("Could not make this version current.");
+        setTrackInfo(current => current ? {project: updated, track: updated.tracks.find(t => t.id === version.id) || version} : current);
+      }}
       onOpenProvider={() => openProviderUrl(trackInfo.track.source?.canonicalUrl)}
       onSeek={(event) => {
         const time = Number(event.target.value) / 100 * trackInfo.track.durationMs;
@@ -2871,14 +2893,20 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       }}
       onRemoveVersion={(version, group) => removeVersion(projects.find((project) => project.id === trackInfo.project.id) ?? trackInfo.project, version, group)}
       onSelectVersion={async (version) => {
-      const updated = await promoteVersion(version, trackInfo.project.id);
-      if (!updated) return false;
-      const active = updated.tracks.find((item) => item.id === version.id);
-      if (!active) return false;
-      setTrackInfo((current) => current?.track.id === trackInfo.track.id && current.project.id === updated.id ? { project: updated, track: active } : current);
-      return true;
-    }} onClose={() => setTrackInfo(null)} onAddVersion={() => { const group = groupTracks(trackInfo.project).find((item) => item.versions.some((version) => version.id === trackInfo.track.id)); if (group) pickAudioFiles(trackInfo.project.id, group.id); }} />}
+        setTrackInfo(current => current ? {...current, track: version} : current);
+        startPlayback(trackInfo.project, version);
+        return true;
+      }} onClose={() => setTrackInfo(null)} onAddVersion={() => { const group = groupTracks(trackInfo.project).find((item) => item.versions.some((version) => version.id === trackInfo.track.id)); if (group) pickAudioFiles(trackInfo.project.id, group.id); }} />}
     {diagnosticsOpen && <DiagnosticsDialog diagnostics={diagnostics} notice={diagnosticsNotice} onCopy={copyDiagnostics} onExport={exportDiagnostics} onClose={() => setDiagnosticsOpen(false)} />}
+    {alphaWorkspace && (() => {
+      const project = projects.find(p => p.id === alphaWorkspace.projectId);
+      return project ? <AlphaWorkspace {...alphaWorkspace} project={project} projects={projects}
+        onClose={() => setAlphaWorkspace(null)} onReload={id => reloadProjects(id)}
+        onPromote={async track => {
+          const updated = await promoteVersion(track, project.id);
+          if (!updated) throw new Error("Could not make this version current.");
+        }} /> : null;
+    })()}
     {confirmState && <ConfirmDialog {...confirmState} busy={confirmBusy} onClose={() => { if (!confirmBusy) setConfirmState(null); }} onConfirm={async () => { if (confirmBusy) return; const action = confirmState.onConfirm; setConfirmBusy(true); try { if ((await action()) !== false) setConfirmState(null); } finally { setConfirmBusy(false); } }} />}
   </div>;
 }
@@ -3314,7 +3342,7 @@ function ProjectArtwork({ title, artwork, nativeAvailable, onChange }) {
   </div>;
 }
 
-function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, notePicker, noteText, noteStatus, nativeAvailable, onNoteChange, onFlushNotes, momentTrack, selectedMomentId, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved }) {
+function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, notePicker, noteText, noteStatus, nativeAvailable, onNoteChange, onFlushNotes, momentTrack, selectedMomentId, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onCompareMoment }) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = noteText.length > 220 || noteText.split(/\r?\n/).length > 3;
 
@@ -3335,7 +3363,7 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteP
       {canExpand && <button className="notes-expand-trigger" type="button" onClick={() => setExpanded(true)} aria-expanded={expanded}>
         Show more<CaretDown size={14} />
       </button>}
-      {momentTrack && <MomentList project={project} track={momentTrack} selectedMomentId={selectedMomentId} onSelectMoment={onMomentSelect} onJumpMoment={onMomentJump} onUpdateMoment={onMomentUpdate} onDeleteMoment={onMomentDelete} onJumpUnresolved={onJumpUnresolved} />}
+      {momentTrack && <MomentList project={project} track={momentTrack} selectedMomentId={selectedMomentId} onSelectMoment={onMomentSelect} onJumpMoment={onMomentJump} onUpdateMoment={onMomentUpdate} onDeleteMoment={onMomentDelete} onJumpUnresolved={onJumpUnresolved} onCompareMoment={onCompareMoment} />}
     </aside>
     {expanded && <DialogFrame titleId="project-notes-title" onClose={closeExpandedNotes} className="notes-expand-dialog">
       <button className="modal-close" type="button" onClick={closeExpandedNotes} aria-label="Close notes"><X size={18} /></button>
@@ -3348,7 +3376,7 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteP
   </>;
 }
 
-function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceChange: updateSort, onSortModeChange, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
+function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceChange: updateSort, onSortModeChange, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenReview, onOpenPending, onCompareMoment, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
   const baseGroups = useMemo(() => groupTracks(project), [project]);
   const { sortMode: trackSortMode, sortDirection } = sortPreference;
   const groups = useMemo(
@@ -3574,6 +3602,8 @@ function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceCh
         <div className="project-section-nav" role="group" aria-label="Project sections">
           <button type="button" aria-pressed={section === "tracks"} onClick={() => onSectionChange("tracks")}><ListBullets size={16} />Tracks</button>
           <button type="button" aria-pressed={section === "notes"} onClick={() => onSectionChange("notes")}><NotePencil size={16} />Notes &amp; Moments</button>
+          <button type="button" onClick={onOpenReview}><Headphones size={16} />Review</button>
+          <button type="button" onClick={onOpenPending}><Waveform size={16} />Bounce recovery</button>
           {CAPSULES_ENABLED && <button type="button" aria-pressed={section === "capsules"} onClick={() => onSectionChange("capsules")}><ShareNetwork size={16} />Capsules</button>}
         </div>
         {section === "tracks" && <section className="project-detail-pane tracklist-panel" aria-label="Project tracks">
@@ -3673,6 +3703,7 @@ function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceCh
             onMomentJump={onMomentJump}
             onMomentUpdate={onMomentUpdate}
             onMomentDelete={onMomentDelete}
+            onCompareMoment={onCompareMoment}
             onJumpUnresolved={(direction) => onJumpUnresolved(project, momentTrack, direction)}
           />
         </section>}
@@ -4028,7 +4059,7 @@ function VersionMenu({ anchor, version, index, versionCount, onMove, onRename, o
   </div>, document.body);
 }
 
-function MomentList({ project, track, selectedMomentId, onSelectMoment, onJumpMoment, onUpdateMoment, onDeleteMoment, onJumpUnresolved }) {
+function MomentList({ project, track, selectedMomentId, onSelectMoment, onJumpMoment, onUpdateMoment, onDeleteMoment, onJumpUnresolved, onCompareMoment }) {
   const moments = [...(track.moments ?? [])].sort((left, right) => left.timeMs - right.timeMs);
   const group = groupTracks(project).find((item) => item.versions.some((version) => version.id === track.id));
   const versions = group?.versions ?? [track];
@@ -4040,7 +4071,7 @@ function MomentList({ project, track, selectedMomentId, onSelectMoment, onJumpMo
   }, [compareMomentId, moments]);
 
   const unresolvedCount = moments.filter((moment) => !moment.isResolved).length;
-  return <section className="moment-section" aria-label="Moments"><div className="moment-section-heading"><div><h3>Moments</h3></div><div className="moment-nav"><button type="button" onClick={() => onJumpUnresolved(-1)} disabled={!unresolvedCount} aria-label="Previous unresolved moment" title="Previous unresolved moment"><CaretLeft size={13} /></button><span>{unresolvedCount ? `${unresolvedCount} open` : "All clear"}</span><button type="button" onClick={() => onJumpUnresolved(1)} disabled={!unresolvedCount} aria-label="Next unresolved moment" title="Next unresolved moment"><CaretRight size={13} /></button></div></div>{moments.length ? <div className="moment-list">{moments.map((moment) => <MomentCard key={moment.id} project={project} track={track} moment={moment} versions={versions} selected={moment.id === selectedMomentId} onSelect={onSelectMoment} onJump={onJumpMoment} onUpdate={onUpdateMoment} onDelete={onDeleteMoment} onCompare={() => setCompareMomentId(compareMomentId === moment.id ? "" : moment.id)} />)}</div> : <div className="moment-empty"><Waveform size={16} /><span>Click the waveform to leave a timestamped decision.</span></div>}{selectedMoment && <MomentCompare project={project} track={track} moment={selectedMoment} versions={versions} onJumpMoment={onJumpMoment} onClose={() => setCompareMomentId("")} />}</section>;
+  return <section className="moment-section" aria-label="Moments"><div className="moment-section-heading"><div><h3>Moments</h3></div><div className="moment-nav"><button type="button" onClick={() => onJumpUnresolved(-1)} disabled={!unresolvedCount} aria-label="Previous unresolved moment" title="Previous unresolved moment"><CaretLeft size={13} /></button><span>{unresolvedCount ? `${unresolvedCount} open` : "All clear"}</span><button type="button" onClick={() => onJumpUnresolved(1)} disabled={!unresolvedCount} aria-label="Next unresolved moment" title="Next unresolved moment"><CaretRight size={13} /></button></div></div>{moments.length ? <div className="moment-list">{moments.map((moment) => <MomentCard key={moment.id} project={project} track={track} moment={moment} versions={versions} selected={moment.id === selectedMomentId} onSelect={onSelectMoment} onJump={onJumpMoment} onUpdate={onUpdateMoment} onDelete={onDeleteMoment} onCompare={() => setCompareMomentId(compareMomentId === moment.id ? "" : moment.id)} />)}</div> : <div className="moment-empty"><Waveform size={16} /><span>Click the waveform to leave a timestamped decision.</span></div>}{selectedMoment && <MomentCompare project={project} track={track} moment={selectedMoment} versions={versions} onJumpMoment={onJumpMoment} onClose={() => setCompareMomentId("")} onOpen={(other) => onCompareMoment?.(track, other, {startMs:selectedMoment.timeMs, momentId:selectedMoment.id, text:selectedMoment.text, state:selectedMoment.state})} />}</section>;
 }
 
 function MomentCard({ project, track, moment, versions, selected, onSelect, onJump, onUpdate, onDelete, onCompare }) {
@@ -4052,7 +4083,7 @@ function MomentCard({ project, track, moment, versions, selected, onSelect, onJu
   return <article className={`moment-card state-${moment.state} ${moment.isResolved ? "is-resolved" : ""} ${selected ? "is-selected" : ""}`} onClick={() => onSelect?.(moment)}><div className="moment-card-top"><button type="button" className="moment-time" onClick={() => onJump(project, track, moment)}><span className="moment-dot" aria-hidden="true" />{formatTime(moment.timeMs)}</button><span className={`moment-decision state-${moment.state}`}>{momentStateLabel(moment.state)}</span><button type="button" className="moment-resolve" onClick={() => onUpdate(project, moment, { isResolved: !moment.isResolved })}>{moment.isResolved ? "Reopen" : "Resolve"}</button><button type="button" className="moment-remove" onClick={(event) => { event.stopPropagation(); onDelete?.(project, moment); }} aria-label={`Remove moment at ${formatTime(moment.timeMs)}`} title="Remove moment"><Trash size={13} /></button></div><div className="moment-state-picker" aria-label={`Decision for ${formatTime(moment.timeMs)}`}>{MOMENT_STATES.map((state) => <button type="button" key={state} className={moment.state === state ? "is-active" : ""} onClick={() => onUpdate(project, moment, { state })} aria-pressed={moment.state === state}>{momentStateLabel(state)}</button>)}</div><input className="moment-text" value={draftText} onChange={(event) => setDraftText(event.target.value)} onBlur={saveText} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} placeholder="What should change here?" aria-label={`Note for moment at ${formatTime(moment.timeMs)}`} /><div className="moment-card-footer"><span>{moment.isResolved ? "Kept in history" : "Needs a decision"}</span>{versions.length > 1 && <button type="button" className="moment-compare-button" onClick={onCompare}>Compare versions</button>}</div></article>;
 }
 
-function MomentCompare({ project, track, moment, versions, onJumpMoment, onClose }) {
+function MomentCompare({ project, track, moment, versions, onJumpMoment, onClose, onOpen }) {
   const otherVersions = versions.filter((version) => version.id !== track.id);
   const [compareVersionId, setCompareVersionId] = useState(otherVersions[0]?.id ?? "");
   useEffect(() => {
@@ -4060,7 +4091,7 @@ function MomentCompare({ project, track, moment, versions, onJumpMoment, onClose
   }, [compareVersionId, otherVersions]);
   const compareTrack = otherVersions.find((version) => version.id === compareVersionId) ?? otherVersions[0] ?? null;
   const compareMoment = compareTrack?.moments?.find((item) => item.lineageId === moment.lineageId) ?? null;
-  return <div className="moment-compare"><div className="moment-compare-heading"><div><span className="eyebrow">Same marked section</span><strong>Compare versions</strong></div><button type="button" onClick={onClose} aria-label="Close moment comparison"><X size={14} /></button></div>{otherVersions.length > 1 && <label className="moment-compare-select"><span>Compare with</span><select value={compareTrack?.id ?? ""} onChange={(event) => setCompareVersionId(event.target.value)}>{otherVersions.map((version) => <option key={version.id} value={version.id}>{version.versionName}</option>)}</select></label>}<div className="moment-compare-grid"><div className="moment-compare-card"><span className="eyebrow">A · {track.versionName}</span><strong>{formatTime(moment.timeMs)}</strong><small>{momentStateLabel(moment.state)}{moment.isResolved ? " · Resolved" : " · Open"}</small><button type="button" onClick={() => onJumpMoment(project, track, moment)}>Play this moment</button></div><div className="moment-compare-connector" aria-hidden="true">↔</div><div className="moment-compare-card"><span className="eyebrow">B · {compareTrack?.versionName ?? "Version"}</span>{compareTrack ? <><strong>{formatTime(compareMoment?.timeMs ?? moment.timeMs)}</strong><small>{compareMoment ? `${momentStateLabel(compareMoment.state)}${compareMoment.isResolved ? " · Resolved" : " · Open"}` : "No linked decision"}</small><button type="button" onClick={() => compareMoment && onJumpMoment(project, compareTrack, compareMoment)} disabled={!compareMoment}>Play this moment</button></> : <small>Add another version to compare this section.</small>}</div></div></div>;
+  return <div className="moment-compare"><div className="moment-compare-heading"><div><span className="eyebrow">Same marked section</span><strong>Compare versions</strong></div><button type="button" onClick={onClose} aria-label="Close moment comparison"><X size={14} /></button></div>{otherVersions.length > 1 && <label className="moment-compare-select"><span>Compare with</span><select value={compareTrack?.id ?? ""} onChange={(event) => setCompareVersionId(event.target.value)}>{otherVersions.map((version) => <option key={version.id} value={version.id}>{version.versionName}</option>)}</select></label>}{compareTrack?.source?.kind === "local" && track.source?.kind === "local" && <button type="button" onClick={() => onOpen(compareTrack)}>Open listening workspace</button>}<div className="moment-compare-grid"><div className="moment-compare-card"><span className="eyebrow">A · {track.versionName}</span><strong>{formatTime(moment.timeMs)}</strong><small>{momentStateLabel(moment.state)}{moment.isResolved ? " · Resolved" : " · Open"}</small><button type="button" onClick={() => onJumpMoment(project, track, moment)}>Play this moment</button></div><div className="moment-compare-connector" aria-hidden="true">↔</div><div className="moment-compare-card"><span className="eyebrow">B · {compareTrack?.versionName ?? "Version"}</span>{compareTrack ? <><strong>{formatTime(compareMoment?.timeMs ?? moment.timeMs)}</strong><small>{compareMoment ? `${momentStateLabel(compareMoment.state)}${compareMoment.isResolved ? " · Resolved" : " · Open"}` : "No linked decision"}</small><button type="button" onClick={() => compareMoment && onJumpMoment(project, compareTrack, compareMoment)} disabled={!compareMoment}>Play this moment</button></> : <small>Add another version to compare this section.</small>}</div></div></div>;
 }
 
 function Player({ project, track, selectedMomentId, status, playbackError, isPlaying, progress, elapsedMs, durationMs, volume, muted, volumeUnavailableMessage = "", volumeOpen, queueOpen, menuOpen, shuffleEnabled, repeatMode, listenOpen, listenTransition, onExpandListen, onTogglePlay, onPrevious, onNext, onProgressChange, onCreateMoment, onSelectMoment, onVolumeChange, onToggleMute, onToggleVolume, onToggleQueue, onToggleMenu, onToggleShuffle, onToggleRepeat, onOpenProject, onShowTrack, onOpenNotes, onRevealFile, onShowInfo }) {
@@ -4208,7 +4239,13 @@ function PlayerMenu({ track, elapsedMs, onCreateMoment, onOpenProject, onShowTra
   return <div ref={menuRef} className="player-menu glass" data-popover role="menu" aria-label={`Actions for ${track.title}`}><span className="eyebrow">Current track</span><button type="button" role="menuitem" aria-keyshortcuts="M" title="Press M to add a moment at the playhead" onClick={() => run(() => onCreateMoment?.(elapsedMs))} disabled={!onCreateMoment || !track.durationMs}><NotePencil size={15} />Add moment here <kbd>M</kbd></button><button type="button" role="menuitem" onClick={() => run(onOpenProject)}><FolderOpen size={15} />Open project</button><button type="button" role="menuitem" onClick={() => run(onShowTrack)}><ListBullets size={15} />Show in project</button><button type="button" role="menuitem" onClick={() => run(onOpenNotes)}><NotePencil size={15} />Open track notes</button><button type="button" role="menuitem" onClick={() => run(onRevealFile)} disabled={!track.managedFilePath} title={track.managedFilePath ? "Reveal the managed audio file" : "The managed audio file is missing"}><ArrowSquareOut size={15} />Reveal managed file</button><button type="button" role="menuitem" onClick={() => run(onShowInfo)}><Info size={15} />Track information</button></div>;
 }
 
-function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersion, onRemoveVersion, importProgress, importBusy = false, isPlaying, playbackProgress = 0, onTogglePlay, onSeek, onOpenProvider }) {
+function localCompareCandidate(track, versions) {
+  if (track.source?.kind !== "local" || !track.managedFilePath) return null;
+  return versions.find(v => v.id !== track.id && v.source?.kind === "local" && v.managedFilePath && v.isCurrent)
+    || versions.find(v => v.id !== track.id && v.source?.kind === "local" && v.managedFilePath);
+}
+
+function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersion, onCompare, onPromote, onRemoveVersion, importProgress, importBusy = false, isPlaying, playbackProgress = 0, onTogglePlay, onSeek, onOpenProvider }) {
   const seekGroupId = `track-details-seek-${useId().replace(/:/g, "")}`;
   const [fileInfo, setFileInfo] = useState(null);
   const [loadingFileInfo, setLoadingFileInfo] = useState(isTauri() && track.source?.kind === "local");
@@ -4383,15 +4420,19 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       <button className="track-details-play" type="button" onClick={onTogglePlay} disabled={track.source?.kind === "spotifyLink" || (!track.managedFilePath && track.source?.kind === "local") || !onTogglePlay} aria-label={isPlaying ? "Pause track" : track.source?.kind === "spotifyLink" ? "Open in Spotify" : "Play track"}>{isPlaying ? <Pause size={23} weight="fill" /> : track.source?.kind === "spotifyLink" ? <SpotifyLogo size={20} weight="fill" /> : <Play size={23} weight="fill" />}</button>
       <WaveformProgress id={seekGroupId} track={track} progress={playbackProgress} durationMs={track.durationMs} showWaveform={track.source?.kind === "local"} onChange={onSeek} formatTime={formatTime} momentStateLabel={momentStateLabel} />
     </div>
+    {track.source?.kind === "local" && isTauri() && <VersionNoteEditor projectId={project.id} trackId={track.id}/>}
+    {localCompareCandidate(track, versions) && <div className="a6-inline-action">
+      <button type="button" onClick={() => onCompare(track, localCompareCandidate(track, versions))}><ArrowsDownUp size={16}/> Compare versions</button>
+    </div>}
     <section ref={versionsScrollRef} className="track-version-stack" aria-label="Song versions" tabIndex={0}>
       {versions.map((version) => <fieldset className={`track-version-card${version.isCurrent ? " is-current" : ""}`} key={version.id}>
         {version.isCurrent && <legend className="track-version-card-label">Active version</legend>}
-        <button className="track-version-select" type="button" disabled={Boolean(activatingVersionId) || importing || version.isCurrent} onClick={() => activateVersion(version)} aria-pressed={version.isCurrent} aria-label={`Make ${version.originalFileName || version.sourceTitle || version.title} active`}>
+        <button className="track-version-select" type="button" disabled={Boolean(activatingVersionId) || importing} onClick={() => activateVersion(version)} aria-pressed={track.id === version.id} aria-label={`Make ${version.originalFileName || version.sourceTitle || version.title} active`}>
           <strong title={version.originalFileName || version.sourceTitle || version.title}>{version.originalFileName || version.sourceTitle || version.title}</strong>
           <span>{activatingVersionId === version.id ? "Saving…" : versionDate(version)}</span>
         </button>
         <button type="button" className="track-version-more" aria-label={`Actions for ${version.originalFileName || version.versionName}`} aria-haspopup="menu" aria-expanded={menuVersionId === version.id} onClick={(event) => { menuAnchorRef.current = event.currentTarget; setMenuVersionId(menuVersionId === version.id ? "" : version.id); }}><DotsThree size={21} weight="bold" /></button>
-        {menuVersionId === version.id && <VersionMenu anchor={menuAnchorRef.current} version={version} index={versions.indexOf(version)} versionCount={versions.length} onClose={() => setMenuVersionId("")} onNotes={undefined} onInfo={undefined} onMove={undefined} onRename={undefined} onRemove={versions.length > 1 && !importing && onRemoveVersion ? () => { setMenuVersionId(""); onRemoveVersion(version, group); } : undefined} onPromote={() => { setMenuVersionId(""); activateVersion(version); }} onReveal={version.managedFileRef ? () => { setMenuVersionId(""); invoke("revealManagedFile", { managedFileRef: version.managedFileRef }).catch((error) => setNotice(String(error))); } : undefined} />}
+        {menuVersionId === version.id && <VersionMenu anchor={menuAnchorRef.current} version={version} index={versions.indexOf(version)} versionCount={versions.length} onClose={() => setMenuVersionId("")} onNotes={undefined} onInfo={undefined} onMove={undefined} onRename={undefined} onRemove={versions.length > 1 && !importing && onRemoveVersion ? () => { setMenuVersionId(""); onRemoveVersion(version, group); } : undefined} onPromote={() => { setMenuVersionId(""); Promise.resolve(onPromote(version)).catch(e => setNotice(String(e))); }} onReveal={version.managedFileRef ? () => { setMenuVersionId(""); invoke("revealManagedFile", { managedFileRef: version.managedFileRef }).catch((error) => setNotice(String(error))); } : undefined} />}
       </fieldset>)}
       {importing && <div className="track-version-card is-importing" role="status" aria-live="polite">
         <div className="track-version-select"><strong>{importProgress.fileName || "New version"}</strong><span><ArrowUpRight size={14} /> {displaySize(importProgress.bytesCopied ?? 0)}{importProgress.totalBytes ? ` / ${displaySize(importProgress.totalBytes)}` : ""} · {importProgress.totalBytes && importProgress.bytesCopied >= importProgress.totalBytes ? "Preparing…" : "Importing…"}</span></div>
