@@ -488,21 +488,6 @@ html[data-platform="macos"] .header-bar { -webkit-app-region: drag; app-region: 
 .topbar .profile-popover .settings-release-details { margin-top: 3px; padding: 9px 9px 5px; border-color: var(--header-edge); }
 .topbar .profile-popover .popover-footer { margin: 5px 3px 0; padding: 6px 4px 0; border-color: var(--header-edge); font-size: 8px; }
 .topbar .profile-popover .popover-footer button { font-size: 9px; color: var(--muted); }
-.account-wip-pill { padding: 3px 6px; border: 1px solid var(--header-edge); border-radius: 99px; color: var(--muted); font-size: 8px; letter-spacing: .06em; }
-.account-identity { display: flex; align-items: center; gap: 10px; margin: 6px 8px 10px; }
-.account-avatar { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--header-edge); border-radius: 50%; background: color-mix(in srgb, var(--text-overlay-ink) 4%, transparent); color: var(--muted); }
-.account-identity > div { display: grid; gap: 4px; }
-.account-identity strong { font-size: 11px; font-weight: 500; }
-.account-identity > div > span { font-size: 9px; color: var(--muted); }
-.account-preview-notice { margin: 0 8px 12px; max-width: 210px; color: var(--muted); font-size: 9px; line-height: 1.6; }
-.account-preview-actions { padding: 5px 0; border-block: 1px solid var(--header-edge); }
-.account-popover .account-preview-actions button { display: grid; grid-template-columns: 16px 1fr 12px; align-items: center; gap: 10px; width: 100%; padding: 10px 9px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); text-align: left; opacity: .55; cursor: not-allowed; }
-.account-preview-actions button > span { display: grid; gap: 4px; }
-.account-preview-actions strong { font: inherit; font-size: 10px; font-weight: 400; }
-.account-preview-actions small { font-size: 9px; }
-.account-preview-footer { display: grid; gap: 9px; padding: 8px 1px 4px; text-align: center; }
-.account-popover .account-preview-footer button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 34px; border: 1px solid var(--header-edge); border-radius: 11px; background: color-mix(in srgb, var(--text-overlay-ink) 4%, transparent); color: var(--muted); font: inherit; font-size: 10px; opacity: .5; cursor: not-allowed; }
-.account-preview-footer > span { font-size: 8px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .topbar :is(.profile-popover, .account-popover) { animation: none; } }
 
 /* Override legacy theme popover glass so every header panel has one opaque surface. */

@@ -1,7 +1,8 @@
 import { carouselSlots } from "./carousel-slots.js";
 import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
-import { HeaderLayoutSwitch, HeaderSort, AccountPopover } from "./HeaderControls.jsx";
+import { HeaderLayoutSwitch, HeaderSort } from "./HeaderControls.jsx";
+import { LocalProfilePopover } from "./LocalProfilePopover.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -346,6 +347,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const coverTransitionRef = useRef(null);
   const stageRef = useRef(null);
   const [projects, setProjects] = useState([]);
+  const profileStats = useMemo(() => {
+    const tracks = projects.flatMap(currentVersions);
+    return { projects: projects.length, tracks: tracks.length, durationMs: tracks.reduce((sum, track) => sum + (Number(track.durationMs) > 0 ? Number(track.durationMs) : 0), 0) };
+  }, [projects]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -2676,7 +2681,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           />
           <button type="button" className="header-account" onClick={() => { setProfileOpen(false); setAccountOpen((open) => !open); }} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
           <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
-          {accountOpen && <AccountPopover onClose={() => setAccountOpen(false)} />}
+          {accountOpen && <LocalProfilePopover stats={profileStats} onClose={() => setAccountOpen(false)} />}
           {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
           setProfileOpen(false);
           setUpdateBannerPreview((current) => current + 1);

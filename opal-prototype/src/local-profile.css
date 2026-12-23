@@ -1,0 +1,57 @@
+/* A compact, personal glass panel. All motion finishes after opening. */
+.opal-app .topbar .account-popover.local-profile {
+  width: min(340px, calc(100vw - 32px));
+  padding: 19px;
+  border-radius: 23px;
+  border-color: color-mix(in srgb, var(--text-overlay-ink) 24%, transparent);
+  background:
+    radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--opal-accent) 12%, transparent), transparent 68%),
+    linear-gradient(145deg, color-mix(in srgb, var(--glass-strong) 96%, var(--opal-accent)), var(--glass-strong)), var(--night);
+  box-shadow: inset 0 1px var(--header-light), inset 1px 0 color-mix(in srgb, var(--text-overlay-ink) 5%, transparent), inset 0 -1px color-mix(in srgb, var(--text-overlay-ink) 6%, transparent), 0 18px 55px var(--header-shadow);
+}
+.local-profile-heading { display: flex; align-items: center; gap: 9px; }
+.local-profile-heading h2 { flex: 1; margin: 0; color: var(--ivory); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1.4; letter-spacing: .025em; }
+.local-profile-badge { border: 1px solid var(--header-edge); border-radius: 99px; padding: 4px 8px; background: linear-gradient(130deg, color-mix(in srgb, var(--text-overlay-ink) 8%, transparent), transparent); color: var(--muted); font-size: 8px; letter-spacing: .025em; box-shadow: inset 0 1px color-mix(in srgb, var(--text-overlay-ink) 8%, transparent); }
+.local-profile-identity { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 16px; align-items: center; padding: 23px 0 22px; text-align: left; }
+.local-profile-copy { min-width: 0; }
+.local-profile-avatar { position: relative; display: grid; place-items: center; width: 62px; height: 62px; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--text-overlay-ink) 45%, transparent); border-radius: 50%; color: var(--ivory); background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent-gloss) 56%, transparent), transparent 78%), linear-gradient(145deg, var(--accent-wash), var(--surface-glass)); box-shadow: inset 0 1px 2px var(--header-light), 0 6px 18px var(--header-shadow); }
+.local-profile-avatar > span { font: 400 24px/1 Georgia, serif; letter-spacing: -.04em; }
+.local-profile-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.local-profile .local-profile-avatar button { position: absolute; right: -4px; bottom: -1px; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 1px solid var(--header-edge); border-radius: 50%; background: var(--surface-raised); color: var(--ivory); }
+.local-profile-identity h3 { max-width: 100%; margin: 0; color: var(--ivory); font: 400 27px/1.15 Georgia, serif; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.local-profile-identity p { max-width: 100%; margin: 6px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.local-profile-library { position: relative; padding: 16px 0 21px; border-top: 1px solid color-mix(in srgb, var(--text-overlay-ink) 12%, transparent); }
+.local-profile-eyebrow { display: block; color: var(--muted); font-size: 9px; letter-spacing: .035em; }
+.local-profile-library dl { display: grid; grid-template-columns: 1fr 1fr 1.15fr; margin: 15px 0 0; }
+.local-profile-library dl > div { display: flex; flex-direction: column-reverse; gap: 7px; padding-left: 15px; border-left: 1px solid color-mix(in srgb, var(--text-overlay-ink) 9%, transparent); }
+.local-profile-library dl > div:first-child { padding-left: 0; border: 0; }
+.local-profile-library dt { color: var(--muted); font-size: 9px; }
+.local-profile-library dd { margin: 0; color: var(--ivory); font-size: 22px; line-height: 1; font-weight: 400; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.local-profile .local-profile-primary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 39px; padding: 10px 16px; border: 1px solid color-mix(in srgb, var(--opal-accent-bright) 55%, transparent); border-radius: 99px; color: var(--accent-foreground); background: radial-gradient(ellipse at 35% 0%, #ffffff40, transparent 75%), linear-gradient(105deg, var(--accent-gloss), var(--opal-accent)); box-shadow: inset 0 1px #ffffff60, 0 3px 10px var(--accent-wash); font: inherit; font-size: 11px; font-weight: 600; transition: transform .16s ease, filter .16s ease; }
+.local-profile .local-profile-primary:hover { transform: translateY(-1px); filter: brightness(1.05); }
+.local-profile .local-profile-primary:active { transform: scale(.985); }
+.local-profile .local-profile-primary:disabled { opacity: .6; cursor: wait; transform: none; }
+.local-profile .local-profile-edit {
+  width: 100%;
+  min-height: 37px;
+  border-color: color-mix(in srgb, var(--text-overlay-ink) 27%, transparent);
+  background: radial-gradient(ellipse at 24% 0%, #ffffff28, transparent 80%), linear-gradient(115deg, color-mix(in srgb, var(--accent-gloss) 84%, var(--opal-accent)), var(--opal-accent));
+  box-shadow: inset 0 1px #ffffff55, inset 0 -1px #00000010, 0 3px 10px color-mix(in srgb, var(--surface-inset-ink) 12%, transparent);
+}
+.local-profile-form { display: grid; gap: 16px; }
+.local-profile-form label { display: flex; flex-wrap: wrap; gap: 8px; color: var(--ivory); font-size: 10px; }
+.local-profile-form label > span { margin-left: auto; color: var(--muted); font-size: 9px; }
+.local-profile-form :is(input, textarea) { box-sizing: border-box; display: block; width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--surface-line); border-radius: 12px; color: var(--ivory); background: color-mix(in srgb, var(--surface-inset-ink) 25%, transparent); box-shadow: inset 0 2px 5px color-mix(in srgb, var(--surface-inset-ink) 12%, transparent); font: inherit; font-size: 12px; line-height: 1.5; outline: none; }
+.local-profile-form textarea { resize: vertical; min-height: 78px; max-height: 140px; }
+.local-profile-form :is(input, textarea):focus { border-color: var(--accent-outline); box-shadow: 0 0 0 3px var(--accent-wash); }
+.local-profile-form :is(input, textarea)::placeholder { color: var(--muted); opacity: .7; }
+.local-profile-buttons { display: flex; gap: 8px; }
+.local-profile-buttons > button { flex: 1; }
+.local-profile .local-profile-cancel { border: 1px solid var(--header-edge); border-radius: 99px; background: var(--surface-glass); color: var(--ivory); font: inherit; font-size: 11px; }
+.local-profile-photo-tools { display: flex; gap: 12px; margin-top: 7px; }
+.local-profile .local-profile-photo-tools button { padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; }
+.local-profile .local-profile-photo-tools button:hover { color: var(--ivory); }
+.local-profile-error { margin: 0; color: var(--danger-text, #f6c8d3); font-size: 10px; line-height: 1.5; }
+.local-profile button:focus-visible { outline: 2px solid var(--accent-outline); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .local-profile button { transition: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .opal-app .topbar .account-popover.local-profile { background: var(--night-soft); } }
