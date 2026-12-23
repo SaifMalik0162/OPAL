@@ -54,7 +54,7 @@
 .sleeve-empty-kicker { position: absolute; bottom: 7%; font-size: clamp(6px, .9cqw, 9px); letter-spacing: .18em; text-transform: uppercase; color: color-mix(in srgb, var(--ivory) 56%, transparent); }
 .opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-height: clamp(48px, 10.4cqw, 102px); background: transparent; }
 .opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta strong { color: color-mix(in srgb, var(--ivory) 83%, transparent); }
-.opal-app[data-view="library"] .sleeve-placeholder.is-selected .sleeve-empty-meta strong { font-family: Georgia, serif; font-size: clamp(15px, 2.7cqw, 27px); font-weight: 400; letter-spacing: -.045em; line-height: 1.03; white-space: normal; }
+.opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta strong { font-family: Georgia, serif; font-size: clamp(15px, 2.7cqw, 27px); font-weight: 400; letter-spacing: -.045em; line-height: 1.03; white-space: normal; }
 .sleeve-empty-meta strong em { display: block; color: var(--opal-accent-bright); }
 .opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta small { color: var(--muted); font-size: clamp(8px, 1.1cqw, 12px); }
 .sleeve-empty-cta { display: inline-flex; align-items: center; align-self: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--opal-accent-bright) 32%, transparent); background: color-mix(in srgb, var(--opal-accent) 18%, transparent); font-size: clamp(7px, .95cqw, 10px); color: var(--ivory); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-overlay-ink) 10%, transparent); transition: background 180ms ease; }
@@ -72,7 +72,7 @@
   padding: 3px 9px 5px;
   gap: clamp(4px, .9cqw, 9px);
 }
-.opal-app[data-view="library"] .sleeve-placeholder.is-selected .sleeve-empty-meta strong {
+.opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta strong {
   font-size: clamp(13px, 2.5cqw, 24px);
   line-height: 1.12;
   white-space: nowrap;
@@ -85,7 +85,7 @@
 }
 .sleeve-empty-cta svg { width: 12px; height: 12px; }
 
-.opal-app[data-view="library"] .sleeve-placeholder.is-selected .sleeve-empty-meta strong { font-weight: 600; }
+.opal-app[data-view="library"] .sleeve-placeholder .sleeve-empty-meta strong { font-weight: 600; }
 .sleeve-empty-meta strong em { display: inline; color: var(--opal-accent-bright); }
 .opal-app[data-view="library"] .sleeve-placeholder.is-selected .sleeve-empty-meta:has(.sleeve-empty-cta) {
   justify-content: space-between;

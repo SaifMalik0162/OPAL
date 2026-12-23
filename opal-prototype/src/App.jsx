@@ -1,7 +1,8 @@
 import { carouselSlots } from "./carousel-slots.js";
 import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
-import { HeaderLayoutSwitch, HeaderSort, AccountPopover } from "./HeaderControls.jsx";
+import { HeaderLayoutSwitch, HeaderSort } from "./HeaderControls.jsx";
+import { LocalProfilePopover } from "./LocalProfilePopover.jsx";
 import { VolumePopover } from "./player/VolumePopover.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useId } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
@@ -346,6 +347,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const coverTransitionRef = useRef(null);
   const stageRef = useRef(null);
   const [projects, setProjects] = useState([]);
+  const profileStats = useMemo(() => {
+    const tracks = projects.flatMap(currentVersions);
+    return { projects: projects.length, tracks: tracks.length, durationMs: tracks.reduce((sum, track) => sum + (Number(track.durationMs) > 0 ? Number(track.durationMs) : 0), 0) };
+  }, [projects]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -2676,7 +2681,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           />
           <button type="button" className="header-account" onClick={() => { setProfileOpen(false); setAccountOpen((open) => !open); }} aria-label="Open profile" aria-haspopup="dialog" aria-expanded={accountOpen} title="Profile"><UserCircle size={20} aria-hidden="true" /></button>
           <button type="button" className="profile-button" onClick={openProfile} aria-label="Open OPAL settings" aria-expanded={profileOpen} title="Settings"><GearSix size={17} aria-hidden="true" /></button>
-          {accountOpen && <AccountPopover onClose={() => setAccountOpen(false)} />}
+          {accountOpen && <LocalProfilePopover stats={profileStats} onClose={() => setAccountOpen(false)} />}
           {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
           setProfileOpen(false);
           setUpdateBannerPreview((current) => current + 1);
@@ -3117,8 +3122,6 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
       event.currentTarget.setPointerCapture(event.pointerId);
       event.currentTarget.classList.add("is-dragging");
     }
-    const drag = Math.max(-125, Math.min(125, x * .7));
-    event.currentTarget.style.setProperty("--drag-x", `${drag}px`);
   }
 
   function finishPointer(event, cancelled = false) {
@@ -3128,7 +3131,6 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
     if (!pointer.dragging) return;
     suppressClickRef.current = true;
     event.currentTarget.classList.remove("is-dragging");
-    event.currentTarget.style.removeProperty("--drag-x");
     const x = event.clientX - pointer.x;
     if (!cancelled && Math.abs(x) >= 48) step(x < 0 ? 1 : -1);
   }
@@ -4452,7 +4454,29 @@ function QueuePopover({ project, currentIndex, onSelect, onClose }) {
 function CreateProjectPrompt({ onClose, onCreate }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  return <DialogFrame titleId="create-title" onClose={onClose}><button className="modal-close" type="button" onClick={onClose} aria-label="Close create project prompt"><X size={18} /></button><h2 id="create-title">New project</h2><form onSubmit={(event) => { event.preventDefault(); onCreate(title, description); }}><div className="modal-field"><label htmlFor="project-title">Title</label><input id="project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Project title" required /></div><div className="modal-field"><label htmlFor="project-description">Description <span>Optional</span></label><textarea id="project-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description" /></div><button className="button button-primary modal-cta" type="submit">Create <ArrowUpRight size={14} /></button></form></DialogFrame>;
+  return (
+    <DialogFrame titleId="create-title" onClose={onClose} className="new-project-dialog">
+      <button className="modal-close" type="button" onClick={onClose} aria-label="Close create project prompt">
+        <X size={18} />
+      </button>
+      <h2 id="create-title">New project</h2>
+      <form onSubmit={(event) => { event.preventDefault(); onCreate(title, description); }}>
+        <div className="modal-field">
+          <label htmlFor="project-title">Title</label>
+          <input id="project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Project title" required />
+        </div>
+        <div className="modal-field">
+          <label htmlFor="project-description">Description <span>Optional</span></label>
+          <textarea id="project-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description" />
+        </div>
+        <div className="new-project-footer">
+          <button className="button button-primary modal-cta" type="submit">
+            <span>Create</span><ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
 }
 
 function ProjectEditorPrompt({ project, onClose, onSave }) {
