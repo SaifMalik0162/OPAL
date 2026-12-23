@@ -3,8 +3,8 @@ import { Cards, Headphones, PencilSimple, Sparkle, UserCircle, X } from "@phosph
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.9",
-  label: "Alpha 5.9",
+  version: "0.1.0-alpha.5.9.1",
+  label: "Alpha 5.9.1",
   summary: "A space of your own, a fresh start for new projects.",
 };
 
@@ -44,6 +44,7 @@ export function WhatsNew({ onClose }) {
         <span className="whats-new-icon"><Icon size={17} aria-hidden="true" /></span>
         <span><strong>{title}</strong><small>{detail}</small></span>
       </li>)}</ul>
+      <p className="whats-new-hotfix"><strong>5.9.1 hotfix</strong> Fixed Profile photos getting stuck on “Preparing photo”.</p>
       <footer className="whats-new-footer"><button type="button" className="button button-primary" onClick={onClose}>Done</button></footer>
     </div>
   </div>;
