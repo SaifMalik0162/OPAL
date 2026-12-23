@@ -1,31 +1,33 @@
 import React from "react";
-import { ArrowCircleLeft, SlidersHorizontal, SortAscending, GearSix, Sparkle, MagnifyingGlass, Plus, UserCircle } from "@phosphor-icons/react";
+import { Cards, Headphones, PencilSimple, Sparkle, UserCircle, X } from "@phosphor-icons/react";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.5.8",
-  label: "Alpha 5.8",
-  summary: "A cleaner toolbar, tidier panels, and small details that make your library feel better.",
+  version: "0.1.0-alpha.5.9",
+  label: "Alpha 5.9",
+  summary: "A space of your own, a fresh start for new projects.",
 };
 
 const highlights = [
-  { Icon: SlidersHorizontal, title: "One glass toolbar", detail: "Search, add, switch views, and open settings from one unified bar." },
-  { Icon: SortAscending, title: "Sort where you are", detail: "The toolbar sorts projects in your library and tracks inside a project." },
-  { Icon: ArrowCircleLeft, title: "A clearer way back", detail: "Back labels remember Grid or Carousel. Hover over Project in the toolbar to return." },
-  { Icon: GearSix, title: "Quieter panels", detail: "Simpler settings and an account preview. Accounts are still a work in progress." },
-  { Icon: Sparkle, title: "General polish & bug fixes", detail: "Small improvements and fixes throughout OPAL." },
+  { Icon: UserCircle, title: "Make OPAL yours", detail: "Add a name, photo, and bio to your local Profile, with your collection at a glance." },
+  { Icon: Cards, title: "A steadier carousel", detail: "Cards stay centered while swiping, with consistent spacing." },
+  { Icon: Headphones, title: "Motion that follows the music", detail: "Listen’s background now pauses with your song and moves again when playback resumes." },
+  { Icon: Sparkle, title: "General bug fixes & improvements", detail: "Small fixes and refinements throughout OPAL." },
 ];
 
 function ReleasePreview() {
   return <div className="whats-new-art-panel" aria-hidden="true">
-    <div className="whats-new-header-preview">
-      <div className="release-toolbar">
-        <span className="release-toolbar-leading">
-          <span className="release-toolbar-brand"><img src="/opal-mark.png" alt="" /><span>OPAL</span></span>
-          <span className="release-toolbar-tools"><MagnifyingGlass /><i /><Plus /></span>
-        </span>
-        <span className="release-toolbar-layout"><span>Carousel</span><span>Grid</span></span>
-        <span className="release-toolbar-trailing"><span className="release-toolbar-tools release-toolbar-actions"><SortAscending /><i /><UserCircle /><i /><GearSix /></span></span>
+    <div className="whats-new-profile-preview">
+      <div className="release-profile">
+        <div className="release-profile-heading"><span>Profile</span><small>Alpha member</small><X size={13} /></div>
+        <div className="release-profile-identity">
+          <span className="release-profile-avatar"><UserCircle size={35} weight="light" /></span>
+          <div><strong>Your space</strong><p>A home for your sound.</p></div>
+        </div>
+        <div className="release-profile-collection"><span>Your collection</span><dl>
+          <div><dt>Projects</dt><dd>6</dd></div><div><dt>Tracks</dt><dd>24</dd></div><div><dt>Of audio</dt><dd>1h 12m</dd></div>
+        </dl></div>
+        <span className="release-profile-edit"><PencilSimple size={13} />Edit profile</span>
       </div>
     </div>
   </div>;
