@@ -25,6 +25,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_log::RotationStrategy;
 use uuid::Uuid;
 
+mod alpha_six;
 mod appearance;
 mod moment_undo;
 mod project_transfer;
@@ -34,7 +35,7 @@ mod dev_fixtures;
 pub use dev_fixtures::generate_fixture_libraries;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const DATABASE_VERSION: i64 = 10;
+const DATABASE_VERSION: i64 = 12;
 const BUILD_COMMIT: &str = match option_env!("OPAL_BUILD_COMMIT") {
     Some(commit) => commit,
     None => "unknown",
@@ -1035,6 +1036,15 @@ fn initialise_database(path: &Path) -> Result<(), String> {
     transaction
         .commit()
         .map_err(|error| format!("Could not commit OPAL track source migration: {error}"))?;
+    let transaction = connection.transaction().map_err(|e| e.to_string())?;
+    let version: i64 = transaction.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if version == 10 {
+        transaction.execute_batch(alpha_six::SCHEMA).map_err(|e| format!("Could not migrate Alpha 6 library: {e}"))?;
+    }
+    if version == 10 || version == 11 {
+        transaction.execute_batch(alpha_six::JOURNAL_MIGRATION).map_err(|e| format!("Could not migrate Alpha 6 import journal: {e}"))?;
+    }
+    transaction.commit().map_err(|e| e.to_string())?;
     database_integrity(&connection)?;
     Ok(())
 }
@@ -4175,7 +4185,7 @@ async fn import_audio_files(
         let _operation = lock_library_operation()?;
         let state = app.state::<ImportState>();
         let _guard = state.begin(&project_id)?;
-        import_audio_files_inner(app.clone(), project_id, paths, allow_duplicates, track_group_id)
+        import_audio_files_inner(app.clone(), project_id, paths, allow_duplicates, track_group_id, None)
     })
     .await
     .map_err(|error| format!("Audio import could not finish: {error}"))?
@@ -4187,6 +4197,7 @@ fn import_audio_files_inner(
     paths: Vec<String>,
     allow_duplicates: bool,
     track_group_id: Option<String>,
+    plan: Option<alpha_six::ImportPlan>,
 ) -> Result<ImportSummary, String> {
     let roots = prepare_storage(&app)?;
     let project_audio_dir = project_storage_dir(&roots.audio_dir, &project_id)?;
@@ -4326,6 +4337,9 @@ fn import_audio_files_inner(
                 continue;
             }
         };
+        if plan.as_ref().is_some_and(|p| p.hash != source_hash) {
+            return Err("Source changed since preview. Inspect it again before importing.".into());
+        }
         let duplicate: Option<String> = connection
             .query_row(
                 "SELECT id FROM tracks WHERE project_id = ?1 AND source_hash = ?2 LIMIT 1",
@@ -4423,6 +4437,11 @@ fn import_audio_files_inner(
                     )
                     .optional()
                     .map_err(|error| format!("Could not locate current track version: {error}"))?;
+            if let Some(ref p) = plan {
+                if p.source_track_id != source_track_id {
+                    return Err("The current version changed. Inspect this bounce again.".into());
+                }
+            }
             (
                 group_id.clone(),
                 group.0,
@@ -4435,7 +4454,7 @@ fn import_audio_files_inner(
         } else {
             (
                     Uuid::new_v4().to_string(),
-                    metadata.title.clone(),
+                    plan.as_ref().map(|p| p.song_title.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| metadata.title.clone()),
                     connection
                         .query_row(
                             "SELECT COALESCE(MAX(position), -1) + 1 FROM track_groups WHERE project_id = ?1",
@@ -4449,7 +4468,7 @@ fn import_audio_files_inner(
                     None,
                 )
         };
-        let track_id = Uuid::new_v4().to_string();
+        let track_id = plan.as_ref().map(|p| p.track_id.clone()).unwrap_or_else(|| Uuid::new_v4().to_string());
         let source_file_metadata = fs::metadata(&source).ok();
         let staged_file = batch_dir.join(format!("{track_id}.{}", extension(&source)));
         if let Err(error) = copy_import_with_progress(&source, &staged_file, None, |bytes_copied, total_bytes| {
@@ -4514,11 +4533,15 @@ fn import_audio_files_inner(
         }
         let managed_file_ref = format!("audio/{project_id}/{track_id}.{}", extension(&source));
         let managed_path = roots.root.join(&managed_file_ref);
-        let version_name = if version_position == 0 {
-            "Original".to_string()
-        } else {
-            format!("Bounce {}", version_position + 1)
-        };
+        if let Some(ref p) = plan {
+            if hash_file(&staged_file).ok().as_ref() != Some(&p.hash) {
+                let _ = fs::remove_file(&staged_file);
+                return Err("Source changed since preview. Inspect it again before importing.".into());
+            }
+        }
+        let version_name = plan.as_ref().map(|p| p.version_name.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| {
+            if version_position == 0 { "Original".to_string() } else { format!("Bounce {}", version_position + 1) }
+        });
         let track = TrackDto {
             id: track_id.clone(),
             project_id: project_id.clone(),
@@ -5681,6 +5704,24 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            alpha_six::preview_bounces,
+            alpha_six::prepare_bounces,
+            alpha_six::bounce_result,
+            alpha_six::commit_bounce,
+            alpha_six::pending_bounces,
+            alpha_six::dismiss_bounce,
+            alpha_six::get_comparison,
+            alpha_six::get_version_note,
+            alpha_six::save_version_note,
+            alpha_six::save_comparison,
+            alpha_six::analyze_loudness,
+            alpha_six::save_passage,
+            alpha_six::get_review,
+            alpha_six::start_review,
+            alpha_six::review_action,
+            alpha_six::update_review_queue,
+            alpha_six::finish_review,
+            alpha_six::export_review_summary,
             appearance::import_appearance_background,
             appearance::resolve_appearance_background,
             appearance::remove_appearance_background,
@@ -6203,6 +6244,10 @@ mod tests {
                 let roots = test_roots(directory.path());
                 seed_full_library(&roots);
                 let connection = open_database(&roots.db_path).expect("fixture database");
+                connection.execute_batch("DROP TRIGGER bounce_note; DROP TRIGGER carry_passage;
+                    DROP TABLE moment_passages; DROP TABLE comparison_settings;
+                    DROP TABLE loudness_cache; DROP TABLE bounce_items; DROP TABLE review_passes;
+                    ALTER TABLE tracks DROP COLUMN change_note;").expect("remove Alpha 6 additions from older fixture");
                 if source_version < 9 {
                     connection
                         .execute_batch("ALTER TABLE tracks DROP COLUMN original_file_name;")
@@ -7195,6 +7240,45 @@ mod tests {
             1
         );
         assert!(!live_roots.root.join(".restore-journal.json").exists());
+    }
+
+    #[test]
+    fn alpha_six_backup_restores_workspace_state() {
+        let source = tempdir().unwrap();
+        let roots = test_roots(source.path());
+        seed_full_library(&roots);
+        let connection = open_database(&roots.db_path).unwrap();
+        connection.execute_batch(
+            "UPDATE tracks SET change_note='Lower vocal' WHERE id='t2';
+             INSERT INTO comparison_settings(project_id,a_id,b_id,settings)
+             VALUES('p','t1','t2','{\"offsetMs\":250}');
+             INSERT INTO moment_passages(moment_id,end_ms,timing) VALUES('m1',3000,'original');
+             INSERT INTO review_passes(id,project_id,data,updated_at)
+             VALUES('pass','p','{\"status\":\"paused\"}',2);
+             INSERT INTO bounce_items(id,project_id,track_id,hash,state,updated_at,change_note,choice)
+             VALUES('draft','p','pending','hash','preparing',2,'Note','{\"path\":\"fixture.wav\"}');
+             INSERT INTO loudness_cache(hash,algorithm,lufs,peak) VALUES('hash','r128-1',-18,-2);"
+        ).unwrap();
+        drop(connection);
+        let destination = tempdir().unwrap();
+        let backup = create_verified_backup(&roots, destination.path()).unwrap();
+        let live = tempdir().unwrap();
+        let live_roots = test_roots(live.path());
+        seed_full_library(&live_roots);
+        restore_verified_backup(&live_roots, &backup, None).unwrap();
+        let restored = open_database(&live_roots.db_path).unwrap();
+        database_integrity(&restored).unwrap();
+        for (sql, expected) in [
+            ("SELECT change_note FROM tracks WHERE id='t2'", "Lower vocal"),
+            ("SELECT settings FROM comparison_settings WHERE a_id='t1'", "{\"offsetMs\":250}"),
+            ("SELECT CAST(end_ms AS TEXT) FROM moment_passages WHERE moment_id='m1'", "3000"),
+            ("SELECT data FROM review_passes WHERE id='pass'", "{\"status\":\"paused\"}"),
+            ("SELECT choice FROM bounce_items WHERE id='draft'", "{\"path\":\"fixture.wav\"}"),
+            ("SELECT algorithm FROM loudness_cache WHERE hash='hash'", "r128-1"),
+        ] {
+            let value: String = restored.query_row(sql, [], |row| row.get(0)).unwrap();
+            assert_eq!(value, expected);
+        }
     }
 
     #[test]

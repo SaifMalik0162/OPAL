@@ -1,0 +1,6 @@
+{
+  "productName": "OPAL Alpha 6 QA",
+  "identifier": "com.opal.library.alpha6.qa",
+  "bundle": {"macOS": {"signingIdentity": "-"}},
+  "app": {"security": {"assetProtocol": {"enable": true, "scope": ["$APPDATA/audio/**/*", "$APPDATA/artwork/**/*", "$APPDATA/appearance/backgrounds/**/*"]}}}
+}
