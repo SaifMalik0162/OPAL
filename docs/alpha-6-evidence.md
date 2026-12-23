@@ -1,0 +1,26 @@
+# Alpha 6 implementation evidence
+
+## Scope
+
+The `alpha-6` branch starts at `e602c7be86fd21a6f6e466825bb34329b30744a0` (Alpha 5.9.1). Alpha 6 adds local Compare, Bounce Inbox, and Review. Accounts, hosted services, payments, and mobile remain outside this work. No release has been published.
+
+## Passes
+
+| Pass | Implementation and evidence | Remaining acceptance work |
+| --- | --- | --- |
+| 0 · Baseline | Isolated branch and QA app identifier. Synthetic local audio fixtures used for native testing. | Capture a complete 5.9.1 visual and performance baseline and the full fixture corpus. |
+| 1 · Transport | Compare owns its media elements and gain graph, with switching, seeking, ramps, and disposal. Native QA showed the playhead advancing and switching sides. | Audible output, click detection, timing accuracy, repeated-switch latency, and memory budgets need measurement on each native platform. |
+| 2 · Persistence | Schema migrations, pair settings, cached analysis, version notes, journal, passage lineage, and Review state have automated coverage. A verified backup/restore test preserves Alpha 6 database state and managed assets. | Exercise backup/restore in the native UI and inject failures at each import interruption point. |
+| 3 · Compare | Native QA exercised two versions, switching, loop controls, measured attenuation, a passage Moment, and explicit promotion. | Cross-platform listening and theme/keyboard matrix remain open. |
+| 4 · Inbox | Native QA imported local versions without automatic promotion. Journal preparation, retry logic, and migration have automated tests. | Exercise mixed batches, disk-full and source changes, and real process interruption/recovery. |
+| 5 · Review | Native QA started a pass, added a follow-up, resolved and kept items open, quit and resumed, finished, and exported Markdown. | Exercise failed saves and revision conflicts through the native UI, plus full backup/restore. |
+| 6 · Visual finish | Compared native Compare, Inbox, and Review screens with OPAL styling. Corrected a Review grid style collision found in the running app. | Complete the full desktop size, scale, theme, reduced-motion, focus, and error-state matrix. |
+| 7 · Metadata and build | Package, Cargo, Tauri, and What's New identify Alpha 6. A separate macOS QA debug app was built and launched. | Installed signed release candidates, Windows and Intel runtime, notarization, updater, and download verification remain pending. No publication was performed. |
+
+## Local verification
+
+From `opal-prototype`, run `npm run verify` for metadata, frontend build, JavaScript tests, and Rust tests. Run `npm run tauri -- build --debug --bundles app --config src-tauri/tauri.qa.conf.json` for the isolated macOS QA app. The QA configuration uses a separate application identifier and library.
+
+Native QA used synthetic local WAV files on Apple silicon. The exported Markdown summary reflected two visited items, one resolved and one left open. The rebuilt app reopened the saved Review summary. System audio capture was unavailable in the test environment, so playhead and control behavior do not establish audible quality. No physical Windows or Intel runtime testing was performed.
+
+For a full release gate, record the OS, hardware, audio format, measured timing and memory, screenshots, and installed-app results for each platform. A debug app build and automated tests do not establish signed distribution readiness.
