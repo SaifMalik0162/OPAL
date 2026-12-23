@@ -1172,15 +1172,11 @@
   backface-visibility: hidden;
   -webkit-tap-highlight-color: transparent;
   transform-origin: center;
-  transform: translate3d(calc(-50% + var(--x) + var(--drag-x, 0px)), -50%, 0)
+  transform: translate3d(calc(-50% + var(--x)), -50%, 0)
     perspective(90cqw) rotateY(var(--yaw)) scale(var(--scale));
   transition:
     transform .56s cubic-bezier(.22, .79, .22, 1),
     opacity .32s ease;
-}
-
-.opal-app[data-view="library"] .sleeve-orbit.is-dragging .sleeve {
-  transition: none;
 }
 
 .opal-app[data-view="library"] .library-sleeve-turn {

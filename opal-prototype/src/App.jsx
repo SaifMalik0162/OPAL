@@ -3117,8 +3117,6 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
       event.currentTarget.setPointerCapture(event.pointerId);
       event.currentTarget.classList.add("is-dragging");
     }
-    const drag = Math.max(-125, Math.min(125, x * .7));
-    event.currentTarget.style.setProperty("--drag-x", `${drag}px`);
   }
 
   function finishPointer(event, cancelled = false) {
@@ -3128,7 +3126,6 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
     if (!pointer.dragging) return;
     suppressClickRef.current = true;
     event.currentTarget.classList.remove("is-dragging");
-    event.currentTarget.style.removeProperty("--drag-x");
     const x = event.clientX - pointer.x;
     if (!cancelled && Math.abs(x) >= 48) step(x < 0 ? 1 : -1);
   }
