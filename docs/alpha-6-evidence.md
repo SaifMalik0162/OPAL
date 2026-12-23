@@ -21,6 +21,10 @@ The `alpha-6` branch starts at `e602c7be86fd21a6f6e466825bb34329b30744a0` (Alpha
 
 From `opal-prototype`, run `npm run verify` for metadata, frontend build, JavaScript tests, and Rust tests. Run `npm run tauri -- build --debug --bundles app --config src-tauri/tauri.qa.conf.json` for the isolated macOS QA app. The QA configuration uses a separate application identifier and library.
 
+The final automated run passed 68 JavaScript tests and 58 Rust tests. The macOS Apple silicon QA debug bundle built successfully and the Alpha 6 What's New preview was visually inspected in the native app.
+
+The PCM loudness test also checks integrated loudness and true peak against FFmpeg's EBU R128 measurements, using a 0.2 dB tolerance. The reference fixture measured -11.7 LUFS and -8.4 dBTP.
+
 Native QA used synthetic local WAV files on Apple silicon. The exported Markdown summary reflected two visited items, one resolved and one left open. The rebuilt app reopened the saved Review summary. System audio capture was unavailable in the test environment, so playhead and control behavior do not establish audible quality. No physical Windows or Intel runtime testing was performed.
 
 For a full release gate, record the OS, hardware, audio format, measured timing and memory, screenshots, and installed-app results for each platform. A debug app build and automated tests do not establish signed distribution readiness.

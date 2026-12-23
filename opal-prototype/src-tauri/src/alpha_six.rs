@@ -893,6 +893,9 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/audio-corpus");
         let (l, p) = measure(&root.join("pcm-16bit-44k1.wav")).unwrap();
         assert!(l.is_finite() && p.is_finite());
+        // FFmpeg ebur128=peak=true reports -11.7 LUFS and -8.4 dBTP for this fixture.
+        assert!((l - -11.7).abs() <= 0.2, "Integrated loudness was {l}");
+        assert!((p - -8.4).abs() <= 0.2, "True peak was {p}");
         assert!(measure(&root.join("invalid-corrupt.wav")).is_err());
     }
 }
