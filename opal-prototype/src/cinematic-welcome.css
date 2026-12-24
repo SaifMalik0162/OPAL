@@ -82,3 +82,47 @@
 .opal-intro-sleeve-meta { position: relative; width: 100%; min-width: 0; padding: 9px 5px 4px; text-align: center; }
 .opal-intro-sleeve-meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f5f8ff; font-size: 12px; font-weight: 600; letter-spacing: -.025em; }
 .opal-intro-sleeve-meta small { display: block; margin-top: 3px; font-size: 8px; color: #d7e4f8c9; }
+/* Emblem-led art direction: an orbiting, dimensional mark opens into the scene. */
+.opal-intro { position: relative; min-height: min(690px, calc(100dvh - 90px)); padding: 28px; isolation: isolate; }
+.opal-intro-edition { margin: 0 0 14px; font-size: 11px; }
+.opal-emblem-stage { position: relative; width: 260px; height: 230px; perspective: 850px; margin-bottom: 12px; }
+.opal-emblem-volume { position: absolute; inset: 18px 32px 20px; transform-style: preserve-3d; animation: opal-emblem-turn 12s ease-in-out infinite; }
+.opal-emblem-volume img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.opal-emblem-face { transform: translateZ(18px); filter: drop-shadow(0 14px 20px #09112d77); }
+.opal-emblem-depth { transform: translateZ(-8px) translate(4px,5px); filter: brightness(.52) blur(1px); opacity: .8; }
+.opal-emblem-halo { position: absolute; inset: -16px; border-radius: 50%; background: conic-gradient(from 40deg,#7ed7f533,#baa4f54d,#f3c7e333,#8be7df33,#7ed7f533); filter: blur(35px); animation: opal-emblem-swirl 24s linear infinite; }
+.opal-emblem-orbit { position: absolute; inset: 20px -15px; border: 1px solid #d3edff36; border-radius: 50%; transform: rotateX(64deg) rotate(-25deg); box-shadow: inset 0 1px #fff4,0 0 25px #9fd8ff0a; }
+.opal-emblem-reflection { position: absolute; width: 110px; height: 13px; left: 75px; bottom: 0; background: #b2d7ff44; filter: blur(13px); border-radius: 50%; }
+.opal-intro .opal-glass-sculpture { position: absolute; z-index: -1; top: 85px; height: 225px; width: 330px; opacity: .55; transform: scale(.65); filter: saturate(.65); }
+.opal-intro .sleeve-center { opacity: .15; }
+.opal-intro .sleeve-left { left: -135px; }
+.opal-intro .sleeve-right { left: 305px; }
+.opal-intro-copy .opal-intro-overline { font-size: 9px; letter-spacing: .24em; color: #b7d6f0; }
+.opal-intro-copy h2 { margin: 14px 0 18px; font-size: clamp(46px,6.8vw,78px); line-height: .98; letter-spacing: -.05em; }
+.opal-intro-copy p { font-size: 13px; }
+.opal-intro .opal-intro-enter { margin-top: 26px; min-width: 172px; }
+.opal-intro.is-departing .opal-emblem-stage { animation: opal-emblem-expand .85s cubic-bezier(.45,0,.4,1) forwards; }
+.opal-intro.is-departing :is(.opal-intro-copy,.opal-intro-edition,.opal-intro-enter,.opal-intro-credit,.opal-glass-sculpture) { opacity: 0; transition: opacity .4s ease; }
+@keyframes opal-emblem-turn { 0%,100% {transform: rotateY(-24deg) rotateX(10deg) rotate(-8deg);} 50% {transform: rotateY(25deg) rotateX(-7deg) rotate(10deg);} }
+@keyframes opal-emblem-swirl { to {transform: rotate(360deg);} }
+@keyframes opal-emblem-expand { to {transform: rotate(110deg) scale(7);filter: blur(20px);opacity:0;} }
+.cinematic-welcome .onboarding-compare-demo { padding: 17px; gap: 13px; }
+.onboarding-compare-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.onboarding-compare-pair > div { display: grid; gap: 5px; padding: 12px; border: 1px solid #dce9ff29; border-radius: 17px; background: #a9caff0d; }
+.onboarding-compare-pair > .is-selected { border-color: #ccddff9c; background: #b7d1ff24; box-shadow: inset 0 0 0 1px #c9dfff22; }
+.onboarding-compare-pair small { font-size: 8px; letter-spacing: .1em; color: #c2d3ef; }
+.onboarding-compare-pair strong { font-size: 13px; color: #f2f6ff; }
+.onboarding-compare-pair span { font-size: 9px; color: #b0c4df; }
+.onboarding-compare-transport { display: flex; justify-content: center; align-items: center; gap: 10px; width: max-content; max-width: 100%; margin: auto; padding: 5px 10px 5px 5px; border: 1px solid #c4d6f633; border-radius: 99px; background: #0e1b32a1; }
+.onboarding-compare-transport .onboarding-versions { margin: 0; gap: 2px; padding: 3px; border-radius: 99px; }
+.onboarding-compare-transport .onboarding-versions button { padding: 6px 12px; min-width: 30px; border-radius: 99px; }
+.onboarding-compare-transport > span { font-size: 10px; color: #c5d7f2; font-variant-numeric: tabular-nums; }
+.onboarding-compare-transport .demo-play { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #c5d9ff; color: #15223c; cursor: pointer; }
+.onboarding-compare-demo .onboarding-demo-wave { border-radius: 99px; overflow: hidden; padding: 10px; background: #0d19354d; }
+.onboarding-compare-tools { display: flex; justify-content: center; gap: 7px; }
+.onboarding-compare-tools button { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; border: 1px solid #d1e6ff33; background: #d3e7ff0d; color: #c5d5f0; font: inherit; font-size: 9px; cursor: pointer; }
+.onboarding-compare-tools button[aria-pressed="true"] { color: #15223c; background: #c5d9ff; border-color: #e3efff; }
+.onboarding-compare-demo .onboarding-demo-footer { gap: 8px; flex-wrap: wrap; }
+.onboarding-compare-demo .onboarding-demo-footer > small { font-size: 9px; color: #b9cee9; }
+@media (max-height: 700px) { .opal-emblem-stage { height: 160px; width: 200px; margin:0; } .opal-intro-copy h2 { font-size: 46px; } .opal-intro .opal-intro-credit {margin-top:14px;} }
+@media (prefers-reduced-motion: reduce) { .cinematic-welcome .opal-emblem-stage, .cinematic-welcome .opal-emblem-stage * { animation: none !important; } }

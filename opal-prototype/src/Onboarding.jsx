@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, FolderOpen, ListBullets, NotePencil, Plus } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, FolderOpen, ListBullets, NotePencil, Plus, Play, Pause, Repeat } from "@phosphor-icons/react";
 import "./onboarding.css";
 
 const demoVersions = [
@@ -10,22 +10,21 @@ const demoVersions = [
 function VersionDemo() {
   const [versionIndex, setVersionIndex] = useState(0);
   const [position, setPosition] = useState(32);
+  const [playing,setPlaying]=useState(false), [loop,setLoop]=useState(false), [matched,setMatched]=useState(false);
+  useEffect(()=>{if(!playing)return;let last=performance.now();let frame;const tick=now=>{const delta=now-last;last=now;setPosition(p=>{const next=p+delta/1200;return loop && next>=48 ? 32+(next-48)%16 : next>=100?0:next;});frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);},[playing,loop]);
   const [moment, setMoment] = useState(null);
   const { bars } = demoVersions[versionIndex];
   const seconds = Math.round(position * 1.2);
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
-    <div className="onboarding-demo">
+    <div className="onboarding-demo onboarding-compare-demo">
       <div className="onboarding-demo-heading">
         <img src="/artwork/opal-default-cover.png" alt="" />
-        <div><span>Interactive demo</span><strong>Midnight Sketch</strong></div>
+        <div><span>Silent interactive preview</span><strong>Compare versions</strong></div>
       </div>
-      <div className="onboarding-versions" role="group" aria-label="Demo track versions">
-        {demoVersions.map(({ name }, index) => (
-          <button key={name} type="button" aria-pressed={versionIndex === index} onClick={() => setVersionIndex(index)}>{name}</button>
-        ))}
-      </div>
+      <div className="onboarding-compare-pair">{demoVersions.map(({name},index)=><div key={name} className={versionIndex===index?"is-selected":""}><small>{index?"B · VERSION":"A · CURRENT"}</small><strong>{name}</strong><span>WAV · 2:00</span></div>)}</div>
+      <div className="onboarding-compare-transport"><div className="onboarding-versions" role="group" aria-label="Demo A/B switching">{["A","B"].map((name,index)=><button key={name} type="button" aria-pressed={versionIndex===index} onClick={()=>setVersionIndex(index)}>{name}</button>)}</div><button className="demo-play" type="button" aria-label={playing?"Pause preview":"Play silent preview"} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause weight="fill" size={16}/>:<Play weight="fill" size={16}/>}</button><span>{time} / 2:00</span></div>
       <div className="onboarding-demo-wave">
         <div className="onboarding-demo-bars" aria-hidden="true">
           {bars.map((height, index) => (
@@ -35,13 +34,8 @@ function VersionDemo() {
         {moment !== null && <span className="onboarding-moment-marker" aria-hidden="true" style={{ left: `clamp(3px, ${moment}%, calc(100% - 3px))` }} />}
         <input type="range" min="0" max="100" value={position} aria-label="Demo playback position" aria-valuetext={time} onChange={(event) => setPosition(Number(event.target.value))} />
       </div>
-      <div className="onboarding-demo-footer">
-        <span>{time} / 2:00</span>
-        <button type="button" onClick={() => setMoment(position)}>
-          {moment === position ? <Check size={14} /> : <NotePencil size={14} />}
-          <span role="status">{moment === position ? "Moment marked" : "Mark a moment"}</span>
-        </button>
-      </div>
+      <div className="onboarding-compare-tools"><button type="button" aria-pressed={loop} onClick={()=>{setLoop(v=>!v);if(!loop)setPosition(32);}}><Repeat size={13}/>Loop passage</button><button type="button" aria-pressed={matched} onClick={()=>setMatched(v=>!v)}>{matched?<Check size={13}/>:null}Match loudness</button></div>
+      <div className="onboarding-demo-footer"><small>{matched?"Level matching enabled in preview":"Switch A / B. The playhead stays in place."}</small><button type="button" onClick={()=>setMoment(position)}><NotePencil size={13}/><span role="status">{moment!==null?"Moment marked":"Add Moment"}</span></button></div>
     </div>
   );
 }

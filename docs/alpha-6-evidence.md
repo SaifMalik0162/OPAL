@@ -95,3 +95,11 @@ Added a silent holographic intro with floating OPAL carousel sleeves, foil sheen
 The welcome/release seen keys remain the persistence mechanism. First-time users receive the intro and welcome pages. Returning users eligible for the release card receive the intro followed by What's New. A ref prevents a second intro when initial welcome leads to the release card. Existing replay actions reset the intro. Motion reduces to a still scene and explicit Continue under reduced-motion preferences. Normal motion advances after 3.6 seconds; Continue can advance earlier. Keyboard focus moves to the destination heading.
 
 Frontend and macOS QA debug builds passed; 71 JavaScript tests passed. Native inspection confirmed the initial glass-sleeve intro, automatic handoff to the refreshed welcome card, and the release card. The initial abstract sleeves were then replaced with actual OPAL-style artwork sleeves in response to user feedback; that final change built successfully but was not independently captured in the native UI. Restarting the QA app returned to the library without replay. Complete fresh-install/update persistence and reduced-motion runtime matrices remain pending. No release was published.
+
+### Emblem-led welcome and Compare demo
+
+Removed automatic intro advancement. Continue triggers a short emblem expansion into the backdrop, then the content card; reduced motion advances directly. The OPAL mark uses layered image planes and perspective rotation for dimensional motion, an orbital ring and holographic halo, with real carousel sleeves as secondary elements. This is a CSS dimensional treatment, not a reconstructed 3D logo mesh.
+
+The old two-version onboarding mockup is now a silent interactive Compare console with version cards, A/B selection, shared animated playhead, transport, looping, loudness-mode illustration and moment marking. It never plays or generates audio or edits the library.
+
+All 71 JavaScript tests and the native debug build passed. Native QA verified the intro remains until Continue, the transition arrives at the welcome card, and the updated A/B preview renders in the second card. Complete reduced-motion and desktop size/performance matrices remain pending. Nothing was published.
