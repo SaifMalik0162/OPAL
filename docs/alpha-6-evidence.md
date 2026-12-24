@@ -117,3 +117,11 @@ Reduced the onboarding A/B console to compact version labels, A/B switching, pla
 Centered and bounded the arrival copy/CTA. Added narrow-window carousel scaling, a three-sleeve layout at the smallest breakpoint, stacked tutorial content and short-window spacing, while retaining scrolling for constrained heights. The cinematic intro now occupies the app viewport. Its launch mark renders outside the content dialog in a fixed viewport layer, with a softened image mask and an earlier fade before expansion completes, removing the small-panel edge from the dissolve.
 
 71 JavaScript tests and the native debug build passed. The rebuilt app reopened; further replay inspection was interrupted by a live UI state change. The complete window-size/dissolve visual matrix is not independently verified. No release was published.
+
+### Photographic samples and library carousel alignment
+
+Created and bundled five generated photographic-style sample covers: Corner Store, Side A, Redline, After Practice and Room Tone. The welcome uses this fixed fictional sample set and track counts for everyone; these are presentation assets only and are never added to the library. Each original generated PNG was copied into public/artwork/welcome and visually inspected.
+
+Replaced the arrival fan geometry with the library's exact measured ratios: 37.5cqw sleeve width, near/far offsets 20.5/34cqw, yaw 41/49 degrees, scales .875/.76 and level vertical centers. Also matched its responsive 760px/520px geometry, sleeve padding, artwork radii and footer proportions. Removed the old in-plane card rotations. Strengthened the subtitle selector to override the inherited 340px paragraph width and zero margin, using a full-width centered paragraph inside the centered copy block.
+
+All 71 JavaScript tests and the macOS debug build passed. All five generated covers were inspected. Native replay inspection was interrupted by repeated live state-change errors while the app was being used; final in-app layout and full size matrix remain unverified. Nothing was published.
