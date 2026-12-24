@@ -1,0 +1,114 @@
+/* A single accent-derived surface across every appearance, including neutral themes. */
+:root {
+  --premium-surface: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 68%), linear-gradient(145deg, var(--glass-strong), color-mix(in srgb, var(--surface-deep) 94%, var(--accent)));
+}
+:root[data-appearance-theme] body :is(.track-menu, .project-actions-menu, .version-menu, .project-sort-options, .project-section-menu, .player-menu, .profile-popover) {
+  background: var(--premium-surface), var(--night);
+  border-color: var(--surface-line);
+  box-shadow: var(--shadow), inset 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+:root[data-appearance-theme] body .modal-backdrop :is(.metadata-editor, .library-entry-dialog, .track-details-dialog, .a6-dialog) {
+  background: var(--premium-surface), var(--night);
+  border-color: var(--surface-line);
+  box-shadow: var(--shadow), inset 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.project-detail-screen .project-artwork-rail .project-sleeve-shell {
+  box-shadow: 0 20px 44px color-mix(in srgb, var(--surface-inset-ink) 24%, transparent), 0 0 0 1px var(--line);
+}
+.project-detail-screen .project-main-column .project-add-tracks {
+  border-radius: 99px;
+  border: 1px solid var(--surface-line);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--surface-glass) 60%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--ivory);
+  transition: background .18s ease, border-color .18s ease;
+}
+.project-detail-screen .project-main-column .project-add-tracks:hover {
+  border-color: var(--accent-outline); background: var(--accent-wash);
+}
+.project-detail-screen .project-main-column .project-add-tracks:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.project-detail-screen .project-main-column .heading-actions .project-play-button {
+  border-radius: 99px; padding-inline: 20px;
+  background: linear-gradient(145deg, var(--accent-gloss), var(--accent));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--opal-accent-bright) 48%, transparent);
+}
+.project-detail-screen .project-main-column .heading-actions .project-more-trigger { border-radius: 50%; }
+.project-detail-screen .project-section-nav { gap: 16px; margin-top: 22px; }
+.project-detail-screen .project-track-group { padding-block: 3px; }
+.project-detail-screen .project-main-column .track-row:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.modal-backdrop .a6-edit { width: min(440px, calc(100vw - 48px)); border-radius: 30px; }
+.a6-edit .a6-moment-composer { padding: 26px; gap: 18px; margin: 0; }
+.a6-edit .a6-content h2 { font-size: 32px; }
+.a6-edit .a6-moment-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.a6-moment-times label { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 12px; }
+.a6-edit .a6-content .a6-moment-times input { width: 100%; border-radius: 99px; padding: 10px 14px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.a6-moment-times small { font-size: 10px; }
+.a6-edit .moment-state-picker { display: flex; gap: 6px; }
+.a6-edit .moment-state-picker button { flex: 1; border-radius: 99px; padding: 7px 10px; min-height: 34px; font-size: 12px; }
+.a6-edit .moment-state-picker button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-wash); }
+.a6-edit .a6-field { font-size: 12px; }
+.a6-edit .a6-content textarea { min-height: 85px; max-height: 160px; border-radius: 18px; resize: vertical; }
+.a6-edit .a6-footer button { border-radius: 99px; }
+
+/* Notes on the reverse of a sleeve follow the current appearance too. */
+:root[data-appearance-theme] .carousel-notes-surface {
+  color: var(--ivory); background: var(--premium-surface), var(--night);
+}
+:root[data-appearance-theme] .carousel-notes-wash { background: linear-gradient(145deg, var(--surface-raised), var(--surface-deep)); }
+:root[data-appearance-theme] .carousel-notes-heading > svg { color: var(--accent); }
+:root[data-appearance-theme] .carousel-notes-heading h2 { color: var(--ivory); }
+:root[data-appearance-theme] :is(.carousel-notes-heading small, .carousel-notes-context, .carousel-notes-footer > small, .carousel-notes-desktop-hint, .carousel-notes-moments-heading, .carousel-notes-moments time, .carousel-notes-moments li small, .carousel-notes-moments > p) { color: var(--muted); }
+:root[data-appearance-theme] :is(.carousel-notes-header, .carousel-notes-footer, .carousel-notes-moments li) { border-color: var(--line); }
+:root[data-appearance-theme] :is(.carousel-notes-context select, .carousel-notes-input) { color: var(--ivory); border-color: var(--surface-line); background: var(--surface-deep); }
+:root[data-appearance-theme] .carousel-notes-context option { color: var(--ivory); background: var(--surface-deep); }
+:root[data-appearance-theme] .carousel-notes-input::placeholder { color: var(--muted); }
+:root[data-appearance-theme] :is(.carousel-notes-cover, .carousel-notes-retry) { color: var(--ivory); border-color: var(--line); background: var(--surface-glass); }
+:root[data-appearance-theme] .carousel-notes-cover:is(:hover, :focus-visible) { background: var(--accent-wash); border-color: var(--accent-outline); }
+:root[data-appearance-theme] :is(.carousel-notes-cover, .carousel-notes-context select, .carousel-notes-input, .carousel-notes-retry):focus-visible { outline-color: var(--accent); }
+:root[data-appearance-theme] .carousel-notes-status { color: var(--accent); }
+:root[data-appearance-theme] .carousel-notes-status.is-saving { color: var(--muted); }
+:root[data-appearance-theme] .carousel-notes-status.is-error { color: var(--danger-text); }
+:root[data-appearance-theme] .carousel-notes-moments li { color: var(--ivory); }
+
+/* Shared glass finish for the two first-project entry points. */
+.empty-library-actions .button,
+.sleeve-empty-action .sleeve-empty-cta {
+  position: relative;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent-gloss) 75%, var(--accent));
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 18% 0%, var(--accent-gloss), transparent 65%), linear-gradient(135deg, var(--accent-gloss), var(--accent) 65%, color-mix(in srgb, var(--accent) 80%, var(--surface-deep)));
+  color: var(--accent-foreground);
+  font-weight: 550;
+  box-shadow: inset 0 1px 0 var(--accent-gloss), inset 0 -1px 0 color-mix(in srgb, var(--accent-foreground) 15%, transparent), 0 7px 22px color-mix(in srgb, var(--surface-inset-ink) 20%, transparent), 0 0 18px var(--accent-wash);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.empty-library-actions .button { gap: 18px; padding: 8px 9px 8px 20px; min-height: 46px; }
+.empty-library-actions .button svg,
+.sleeve-empty-action .sleeve-empty-cta svg {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 6px;
+  border-radius: 50%;
+  color: var(--accent-gloss);
+  background: var(--accent-foreground);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-gloss) 20%, transparent);
+  opacity: 1;
+}
+.sleeve-empty-action .sleeve-empty-cta { gap: 12px; padding: 4px 5px 4px 14px; }
+.sleeve-empty-action .sleeve-empty-cta svg { width: 11px; height: 11px; padding: 4px; }
+.empty-library-actions .button:hover,
+.sleeve-empty-action:not(:disabled):is(:hover, :focus-visible) .sleeve-empty-cta {
+  background: radial-gradient(ellipse at 18% 0%, var(--accent-gloss), transparent 65%), linear-gradient(135deg, var(--accent-gloss), var(--accent) 65%, color-mix(in srgb, var(--accent) 80%, var(--surface-deep)));
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--accent-gloss), 0 9px 25px color-mix(in srgb, var(--surface-inset-ink) 22%, transparent), 0 0 22px var(--accent-wash);
+}
+.empty-library-actions .button:active,
+.sleeve-empty-action:active .sleeve-empty-cta { transform: translateY(0); filter: brightness(.98); }
+.empty-library-actions .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.empty-library-actions .button:hover svg { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .empty-library-actions .button, .sleeve-empty-action .sleeve-empty-cta { transition: none; transform: none; }
+  .empty-library-actions .button:hover, .sleeve-empty-action:not(:disabled):is(:hover, :focus-visible) .sleeve-empty-cta { transform: none; }
+}

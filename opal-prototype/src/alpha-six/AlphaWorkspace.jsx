@@ -1,0 +1,317 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { ArrowLeft, ArrowCounterClockwise, CrosshairSimple, ArrowsLeftRight, Check, Headphones, Pause, Play, Repeat, Waveform, X } from "@phosphor-icons/react";
+import { DialogFrame } from "../DialogFrame.jsx";
+import { useWaveform } from "../player/useWaveform.js";
+import { WaveformLayer } from "../player/WaveformLayer.jsx";
+import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
+import "./alpha-six.css";
+import {ReviewJourney as Review} from "./ReviewJourney.jsx";
+import {BufferPair} from "./buffer-pair.js";
+
+const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
+const group = t => t.groupId || t.id;
+const errorText = e => e instanceof Error ? e.message : String(e);
+const version = t => t?.versionName || t?.originalFileName || "Original";
+export function VersionNoteEditor({projectId, trackId, onSaved}) {
+  const [value,setValue]=useState(""), [saved,setSaved]=useState(""), [error,setError]=useState(""), [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    invoke("get_version_note",{projectId,trackId}).then(n=>{if(active){setValue(n);setSaved(n);setError("");}})
+      .catch(e=>{if(active)setError(errorText(e));});
+    return ()=>{active=false;};
+  },[projectId,trackId]);
+  async function saveNote() {
+    setBusy(true);setError("");
+    try {await invoke("save_version_note",{projectId,trackId,note:value});setSaved(value);onSaved?.(value);}
+    catch(e){setError(errorText(e));} finally{setBusy(false);}
+  }
+  return <div className="a6-note-editor"><label>What changed<textarea value={value} maxLength={2000}
+    onChange={e=>setValue(e.target.value)} placeholder="Add a version note…"/></label>
+    {value!==saved && <button type="button" disabled={busy} onClick={saveNote}>{busy ? "Saving…" : "Save change note"}</button>}
+    {error && <small role="alert">{error}</small>}</div>;
+}
+function Wave({ track, position, duration, start, end, onSeek }) {
+  const { bars, status } = useWaveform(track, !!track);
+  return <div className="a6-wave">
+    {status === "ready" && <><WaveformLayer bars={bars}/><WaveformLayer bars={bars} active/></>}
+    {end > start && <span className="a6-range" style={{ left: (start / duration * 100) + "%", width: ((end - start) / duration * 100) + "%" }}/>}
+    <span className="a6-head" style={{ left: (position / Math.max(1, duration) * 100) + "%" }}/>
+    <input type="range" aria-label="Playback position" min="0" max={Math.max(1, duration)} value={clamp(position, 0, Math.max(1, duration))} onChange={e => onSeek(+e.target.value)}/>
+  </div>;
+}
+function TimecodeField({label,value,onChange,onError}) {
+  const [draft,setDraft] = useState(formatTimecode(value));
+  useEffect(()=>setDraft(formatTimecode(value)),[value]);
+  function commit() {
+    const parsed = parseTimecode(draft);
+    if(parsed == null){onError("Enter time as minutes:seconds, such as 1:24.500.");return;}
+    onChange(parsed);
+  }
+  return <label className="a6-timecode-field"><span>{label}</span><input aria-label={label+" time"} value={draft} spellCheck={false} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}}}/></label>;
+}
+
+function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMoment }) {
+  const candidates = project.tracks.filter(t => group(t) === group(initialA) && local(t));
+  const [aid, setA] = useState(initialA.id), [bid, setB] = useState(initialB.id);
+  const a = candidates.find(t => t.id === aid), b = candidates.find(t => t.id === bid);
+  const [offset, setOffset] = useState(0), [start, setStart] = useState(null), [end, setEnd] = useState(null);
+  const [loop, setLoop] = useState(false), [match, setMatch] = useState(false), [timing, setTiming] = useState(false);
+  const [passageOpen,setPassageOpen] = useState(false);
+  const [side, setSide] = useState(0), [position, setPosition] = useState(passage?.startMs || 0);
+  const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
+  const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
+  const [analyzing, setAnalyzing] = useState(false), [loaded, setLoaded] = useState("");
+  const chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null);
+  const [buffered,setBuffered] = useState(false);
+  const state = useRef({side, playing, offset, loop, start, end}); state.current = {side, playing, offset, loop, start, end};
+  const bounds = overlap(a?.durationMs || 0, b?.durationMs || 0, offset);
+  const valid = bounds.end > bounds.start;
+  const currentGains = gains(analysis?.[0], analysis?.[1]);
+  function halt() {
+    generation.current++;
+    if(chain.current){pos.current=chain.current.position();chain.current.stop();}
+    setPlaying(false); state.current.playing = false;
+  }
+  function applyGains(next) {
+    if (!chain.current) return;
+    const {ctx, nodes} = chain.current;
+    nodes.forEach((node, i) => {
+      const target = i === next ? (match && currentGains ? Math.pow(10, currentGains[i] / 20) : 1) : 0;
+      node.gain.gain.cancelScheduledValues(ctx.currentTime);
+      node.gain.gain.setValueAtTime(node.gain.gain.value, ctx.currentTime);
+      node.gain.gain.linearRampToValueAtTime(target, ctx.currentTime + .012);
+    });
+  }
+  async function playSide(next, target, shouldPlay) {
+    const token = ++generation.current;
+    if (!valid || !buffered || !chain.current) return;
+    const x = clamp(target, bounds.start, bounds.end);
+    setError("");
+    try {
+      const pair = chain.current;
+      await pair.ctx.resume();
+      if (token !== generation.current) return;
+      pair.stop();pair.positionMs=x;
+      state.current.side = next; setSide(next); pos.current=x;setPosition(x);
+      applyGains(next);
+      if(shouldPlay) pair.start(x,offset,loop && end>start ? {start,end}:null);
+      state.current.playing=shouldPlay;setPlaying(shouldPlay);
+    } catch(e) {
+      if (token === generation.current) {halt();setError(errorText(e));}
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    halt(); setReady(false); setAnalysis(null); setNotes(["", ""]); setLoaded("");
+    if (!a || !b) return;
+    const key = aid + ":" + bid;
+    invoke("get_comparison", {projectId: project.id, aId: aid, bId: bid}).then(({settings, notes: n}) => {
+      if (!active) return;
+      const off = settings?.offsetMs || 0;
+      setOffset(off); setStart(settings?.loopStart ?? passage?.startMs ?? null);
+      setEnd(settings?.loopEnd ?? passage?.endMs ?? null);
+      setLoop(false); setMatch(!!settings?.matchLoudness);
+      setNotes(n); setLoaded(key);
+      const r = overlap(a.durationMs, b.durationMs, off);
+      const p = clamp(passage?.startMs ?? r.start, r.start, Math.max(r.start, r.end));
+      pos.current = p; setPosition(p); setReady(true);
+    }).catch(e => {if (active) setError(errorText(e));});
+    return () => {active = false; generation.current++;};
+  }, [aid, bid, project.id]);
+  useEffect(() => {
+    if(!a || !b) return;
+    const controller=new AbortController();let active=true;
+    const pair=new BufferPair(new (window.AudioContext || window.webkitAudioContext)());
+    chain.current=pair;setBuffered(false);
+    pair.load([a,b].map(t=>convertFileSrc(t.managedFilePath)),controller.signal)
+      .then(()=>{if(active)setBuffered(true);})
+      .catch(e=>{if(active)setError("Could not prepare comparison audio · "+errorText(e));});
+    return ()=>{active=false;controller.abort();pair.close().catch(()=>{});if(chain.current===pair)chain.current=null;};
+  },[aid,bid]);
+  useEffect(()=>{chain.current?.configureLoop(loop && start!=null ? start : null,loop ? end : null,offset);},[loop,start,end,offset]);
+  useEffect(() => {
+    if (!a || !b) {setAnalyzing(false); return;}
+    let active = true; setAnalyzing(true); setAnalysis(null);
+    const timeout = setTimeout(() => {if(active){active=false;setAnalyzing(false);setMatch(false);setError("Loudness measurement is taking longer than expected. You can keep comparing without matching.");}},45000);
+    Promise.all([aid, bid].map(trackId => invoke("analyze_loudness", {projectId: project.id, trackId})))
+      .then(v => {if (active) setAnalysis(v);})
+      .catch(e => {if (active) {setError("Loudness unavailable · " + errorText(e)); setMatch(false);}})
+      .finally(() => {clearTimeout(timeout);if (active) setAnalyzing(false);});
+    return () => {active = false;clearTimeout(timeout);};
+  }, [aid, bid, project.id]);
+  useEffect(() => {applyGains(state.current.side);}, [match, analysis]);
+  useEffect(() => {
+    if (!ready || loaded !== aid + ":" + bid || !valid || (start == null) !== (end == null)) return;
+    const handle = setTimeout(() => invoke("save_comparison", {projectId: project.id, aId: aid, bId: bid,
+      settings: {offsetMs: offset, loopStart: start, loopEnd: end, matchLoudness: match}}).catch(e => setError(errorText(e))), 400);
+    return () => clearTimeout(handle);
+  }, [ready, loaded, aid, bid, offset, start, end, match, valid]);
+  useEffect(() => {
+    if (!playing) return;
+    const tick = () => {
+      const pair=chain.current;if(!pair)return;
+      const x=Math.round(pair.position());pos.current=x;setPosition(x);
+      if(!state.current.loop && x>=bounds.end){halt();pos.current=bounds.end;setPosition(bounds.end);return;}
+      timer.current = requestAnimationFrame(tick);
+    };
+    timer.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(timer.current);
+  }, [playing, bounds.end]);
+  useEffect(() => () => {
+    generation.current++; cancelAnimationFrame(timer.current);
+
+  }, []);
+  function selectSide(i) {
+    if (i === state.current.side || !ready) return;
+    if (state.current.playing && chain.current) {
+      state.current.side = i; setSide(i); applyGains(i);
+    } else void playSide(i, pos.current, false);
+  }
+  function toggle() {
+    if (playing) halt();
+    else void playSide(side, pos.current >= bounds.end ? bounds.start : pos.current, true);
+  }
+  useEffect(() => {
+    function keys(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,textarea,select,[contenteditable]")) return;
+      if (e.key === " " && e.target.closest("button")) return;
+      if (e.key.toLowerCase() === "a") {e.preventDefault(); selectSide(0);}
+      if (e.key.toLowerCase() === "b") {e.preventDefault(); selectSide(1);}
+      if (e.key === " ") {e.preventDefault(); toggle();}
+      if (e.key.toLowerCase() === "l" && start != null && end > start) {e.preventDefault(); setLoop(v => !v);}
+    }
+    document.addEventListener("keydown", keys); return () => document.removeEventListener("keydown", keys);
+  });
+  function changeOffset(value) {
+    halt(); const n = Math.round(Number(value) || 0); setOffset(n); setStart(null); setEnd(null); setLoop(false);
+    const r = overlap(a.durationMs, b.durationMs, n);
+    pos.current = clamp(pos.current, r.start, Math.max(r.start, r.end)); setPosition(pos.current);
+  }
+  function setBoundary(which, value) {
+    if(value < bounds.start || value > bounds.end){setError("Choose a time within the shared audio.");return;}
+    const n = Math.round(value);
+    setError("");
+    if (which === "start") {setStart(n); if (end != null && end - n < 250) {setEnd(null); setLoop(false);}}
+    else {if (start == null || n - start < 250) {setError("Set a start at least 250 ms before the end."); return;} setEnd(n); setError("");}
+  }
+  if (!a || !b) return <div className="a6-content"><button onClick={onBack}>Back</button><p>These versions are no longer available.</p></div>;
+  const active = side ? b : a;
+  return <div className="a6-content">
+    <div className="a6-top"><button className="a6-quiet" onClick={onBack}><ArrowLeft size={17}/> Back</button><span>{project.title}</span></div>
+    <div className="a6-heading"><div><span className="a6-kicker">Compare versions</span><h2 id="a6-title">{a.title}</h2></div>
+    </div>
+    <div className="a6-pair">{[a,b].map((t,i) => <div key={i} className={"a6-version " + (side === i ? "selected" : "")}>
+      <span className="a6-kicker">{i ? "B" : "A"} · {t.isCurrent ? "Current" : "Version"}</span>
+      <select aria-label={"Version " + (i ? "B" : "A")} value={t.id} onChange={e => i ? setB(e.target.value) : setA(e.target.value)}>
+        {candidates.filter(v => v.id !== (i ? aid : bid)).map(v => <option key={v.id} value={v.id}>{version(v)}</option>)}
+      </select><small>{t.format} · {time(t.durationMs)}</small>{notes[i] && <p>{notes[i]}</p>}
+
+
+    </div>)}</div>
+    <section className="a6-surface">
+      <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
+        <button className="a6-play" aria-label={playing ? "Pause" : "Play"} disabled={!ready || !valid || !buffered} onClick={toggle}>{playing ? <Pause weight="fill"/> : <Play weight="fill"/>}</button>
+        <span className="a6-time">{time(position)} / {time(active.durationMs)}</span></div>
+      <Wave track={active} position={position + (side ? offset : 0)} duration={active.durationMs}
+        start={start == null ? 0 : start + (side ? offset : 0)} end={end == null ? 0 : end + (side ? offset : 0)}
+        onSeek={v => void playSide(side, v - (side ? offset : 0), playing)}/>
+      <div className="a6-tools">
+        <button aria-expanded={passageOpen} onClick={() => {setPassageOpen(!passageOpen);setTiming(false);}}>{start != null && end != null ? time(start)+"–"+time(end) : "Passage"}</button>
+        <button disabled={start == null || end == null} aria-pressed={loop} onClick={() => setLoop(!loop)}><Repeat size={16}/> Loop</button>
+        <button disabled={analyzing || !currentGains} aria-pressed={match} onClick={() => setMatch(!match)}>{analyzing ? "Measuring loudness…" : "Match loudness"}</button>
+        <button aria-expanded={timing} onClick={() => {setTiming(!timing);setPassageOpen(false);}}>Timing{offset ? " · "+(offset>0?"+":"")+offset+" ms" : ""}</button>
+      </div>
+      {passageOpen && <div className="a6-adjustments" role="group" aria-label="Passage boundaries">
+        <div className="a6-boundary-control"><TimecodeField label="Start" value={start ?? bounds.start} onChange={v => setBoundary("start", v)} onError={setError}/>
+        <button className="a6-playhead-set" aria-label="Set start at playhead" title="Set passage start to the playhead" onClick={() => setBoundary("start", pos.current)}><CrosshairSimple size={14}/></button></div>
+        <div className="a6-boundary-control"><TimecodeField label="End" value={end ?? bounds.end} onChange={v => {if(start==null)setStart(bounds.start);const n=clamp(v,bounds.start,bounds.end);if(n-(start??bounds.start)<250){setError("Choose a passage at least 0.25 seconds long.");return;}setEnd(n);setError("");}} onError={setError}/>
+        <button className="a6-playhead-set" aria-label="Set end at playhead" title="Set passage end to the playhead" onClick={() => {if(start==null){setStart(bounds.start);if(pos.current-bounds.start>=250){setEnd(Math.round(pos.current));setError("");}else setError("Move the playhead past the start first.");}else setBoundary("end",pos.current);}}><CrosshairSimple size={14}/></button></div>
+        <button className="a6-adjustment-reset" aria-label="Reset passage" title="Reset passage" disabled={start==null && end==null} onClick={() => {setStart(null);setEnd(null);setLoop(false);setError("");}}><ArrowCounterClockwise size={14}/></button>
+      </div>}
+      {timing && <div className="a6-adjustments" role="group" aria-label="Timing offset">
+        <span className="a6-adjustment-caption" title="Positive values start later in B’s file. Negative values start earlier.">B offset</span>
+        <div className="a6-timing-stepper"><button aria-label="Move B back 10 milliseconds" onClick={() => changeOffset(offset-10)}>−10</button>
+        <label className="a6-offset-field"><input aria-label="B offset in milliseconds" type="number" step="10" value={offset} onChange={e => changeOffset(e.target.value)}/><span>ms</span></label>
+        <button aria-label="Move B forward 10 milliseconds" onClick={() => changeOffset(offset+10)}>+10</button></div>
+        <button className="a6-adjustment-reset" aria-label="Reset timing" title="Reset timing" disabled={!offset} onClick={() => changeOffset(0)}><ArrowCounterClockwise size={14}/></button>
+      </div>}
+      {match && currentGains && <small>Track gain · A {currentGains[0].toFixed(1)} dB · B {currentGains[1].toFixed(1)} dB</small>}
+      {!valid && <p role="alert">No shared audio at this offset. Reset Timing or choose another version.</p>}
+    </section>
+    <div className="a6-tools a6-console-footer"><button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button></div>
+    {error && <p className="a6-error" role="alert">{error}</p>}
+    {!buffered && !error && <small role="status">Preparing both versions…</small>}
+  </div>;
+}
+
+function PassageEditor({ project, track, initial, onDone, onBack }) {
+  const [start, setStart] = useState(formatTimecode(initial.startMs)), [end, setEnd] = useState(initial.endMs == null ? "" : formatTimecode(initial.endMs));
+  const [state, setState] = useState(initial.state || ""), [text, setText] = useState(initial.text || "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  async function saveMoment() {
+    if (busy || !state) return;
+    const startMs = parseTimecode(start), endMs = end.trim() ? parseTimecode(end) : null;
+    if (startMs == null || startMs < 0 || startMs > track.durationMs || (end.trim() && (endMs == null || endMs <= startMs || endMs > track.durationMs))) {setError("Choose a valid time within this version. A passage must end after it starts.");return;}
+    setBusy(true); setError("");
+    try {
+      if(track.source?.kind!=="local") {
+        await invoke("createMoment",{projectId:project.id,trackId:track.id,timeMs:startMs,state,text});
+      } else {
+        await invoke("save_passage", {projectId:project.id, trackId:track.id, momentId:initial.momentId || null,
+          startMs, endMs, state,text,confirmed:true});
+      }
+      await onDone(); onBack();
+    } catch(e) {setError(errorText(e));} finally {setBusy(false);}
+  }
+  return <form className="a6-content a6-moment-composer" onSubmit={e => {e.preventDefault();void saveMoment();}}><div className="a6-heading"><div><span className="a6-kicker">{track.title} · {version(track)}</span>
+    <h2 id="a6-title">{initial.momentId ? "Edit passage" : "Add Moment"}</h2></div></div>
+    <div className="a6-moment-times"><label>Time<input aria-label="Moment time" value={start} onChange={e => setStart(e.target.value)} placeholder="0:00.000"/></label><label><span className="a6-field-label">End <small>Optional passage</small></span><input disabled={track.source?.kind!=="local"} aria-label="Passage end" value={end} onChange={e => setEnd(e.target.value)} placeholder="—"/></label></div>
+    <div className="moment-state-picker" role="group" aria-label="Moment decision">{["keep","change","question","idea"].map(v => <button type="button" key={v} data-state={v} aria-pressed={state === v} className={state === v ? "is-active" : ""} onClick={() => setState(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div>
+    <label className="a6-field"><span className="a6-field-label">Note <small>Optional</small></span><textarea rows={3} value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder="What do you hear?"/></label>
+    {error && <p role="alert" className="a6-error">{error}</p>}
+    <footer className="a6-footer"><button className="a6-quiet" type="button" disabled={busy} onClick={onBack}>Cancel</button>
+      <button className="a6-primary" type="submit" disabled={busy || !state}>{busy ? "Saving…" : "Save Moment"}</button></footer>
+  </form>;
+}
+
+
+export function AlphaWorkspace({ inline = false, mode, project, projects, track, other, passage, paths, originGroup, onClose, onReload, onPromote }) {
+  const [stack, setStack] = useState([]), [view, setView] = useState({mode,track,other,passage});
+  const [notice, setNotice] = useState("");
+  const busyRef=useRef(false);
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(""), 3200);
+    return () => clearTimeout(timeout);
+  }, [notice]);
+  const currentProject = projects.find(p => p.id === project.id) || project;
+  function push(next) {setStack(s => [...s,view]);setView(next);}
+  function back(options) {
+    if (busyRef.current) return;
+    if (stack.length) {setView(stack.at(-1));setStack(s => s.slice(0,-1));}
+    else onClose(options);
+  }
+  function compare(a,b,p) {
+    const candidates = currentProject.tracks.filter(t => group(t) === group(a) && local(t) && t.id !== a.id);
+    const chosen = b || candidates.find(t => t.isCurrent) || candidates.at(-1);
+    if (chosen) push({mode:"compare",track:a,other:chosen,passage:p});
+  }
+  function edit(t,p) {push({mode:"edit",track:t,passage:p});}
+  async function promote(t) {
+    try {await onPromote(t);setNotice("Current version updated.");} catch(e) {setNotice(errorText(e));}
+  }
+  const liveTrack = currentProject.tracks.find(t => t.id === view.track?.id) || view.track;
+  const liveOther = currentProject.tracks.find(t => t.id === view.other?.id) || view.other;
+  const Frame = inline ? InlineFrame : DialogFrame;
+  return <Frame titleId="a6-title" onClose={back} className={"a6-dialog a6-" + view.mode} dismissOnBackdrop={false}>
+    {view.mode === "compare" && <Compare key={view.track.id+view.other.id} project={currentProject} initialA={liveTrack} initialB={liveOther}
+      passage={view.passage} onBack={back} onPromote={promote} onMoment={(t,s,e) => edit(t,{startMs:s,endMs:e})}/>}
+    {view.mode === "review" && <Review Wave={Wave} project={currentProject} onBack={back} onCompare={compare} onEdit={edit} onDone={onReload}/>}
+    {view.mode === "edit" && <PassageEditor project={currentProject} track={liveTrack} initial={view.passage} onDone={() => onReload(currentProject.id)} onBack={back}/>}
+    {notice && <p className="a6-status a6-workspace-notice" role="status">{notice}</p>}
+  </Frame>;
+}
+
+function InlineFrame({children}) {return <section className="a6-inline">{children}</section>;}

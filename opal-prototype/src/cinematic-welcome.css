@@ -1,0 +1,339 @@
+/* The welcome is a dedicated, quiet stage: light moves; the content stays legible. */
+:root .onboarding-ambient.opal-cinematic-atmosphere {
+  background: radial-gradient(ellipse at 50% 10%, #243556, transparent 70%), #080e20;
+}
+.opal-cinematic-atmosphere::after { background: radial-gradient(ellipse at center, transparent 15%, #080d2066 80%); }
+.opal-aurora { position: absolute; width: 85vmax; height: 65vmax; border-radius: 48%; filter: blur(60px); opacity: .32; will-change: transform; }
+.aurora-one { left: -42%; top: -65%; background: conic-gradient(from 45deg, #8cdced, #8a86ed, #e1a8cb, #75caca, #8cdced); animation: opal-tide 25s ease-in-out infinite alternate; }
+.aurora-two { right: -50%; bottom: -75%; background: conic-gradient(#a0b6ef, #a2e3e2, #a183da, #deafd9, #a0b6ef); animation: opal-tide 32s ease-in-out infinite alternate-reverse; }
+.aurora-three { width: 65vw; height: 12vh; top: 40%; left: 18%; background: #92b9df; opacity: .12; transform: rotate(-30deg); }
+.opal-atmosphere-grain { position: absolute; inset: 0; opacity: .06; background: url('/artwork/onboarding-hologram.jpeg') center/cover; mix-blend-mode: screen; }
+:root .modal-backdrop .import-prompt.cinematic-welcome {
+  --ivory: #f2f5ff; --muted: #bac6df; --accent: #c4d4f8; --opal-accent: #c4d4f8;
+  --accent-foreground: #111c34; --lavender: #c4d4f8; --lavender-bright: #e2ecff;
+  --surface-deep: #121c32; --glass-strong: #18253ce8; --line: #d4e2ff29; --surface-line: #d4e2ff29;
+  position: relative; z-index: 1; box-sizing: border-box;
+  width: min(900px, calc(100vw - 64px)); padding: 0; max-height: calc(100dvh - 64px);
+  overflow: auto; color: var(--ivory); border-radius: 36px; border: 1px solid #dae9ff45;
+  background: radial-gradient(ellipse at 0 0, #bfd9ff18, transparent 65%), linear-gradient(135deg,#34456380,#111c32d9);
+  backdrop-filter: blur(40px) saturate(1.15); -webkit-backdrop-filter: blur(40px) saturate(1.15);
+  box-shadow: inset 0 1px 0 #eff7ff70, inset 0 -1px 0 #9db5d521, 0 40px 100px #03081866;
+  animation: opal-stage-arrive .8s cubic-bezier(.2,.7,.2,1) both;
+}
+:root .modal-backdrop .cinematic-welcome.cinematic-intro { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; overflow: hidden; }
+.opal-intro { min-height: min(650px, calc(100dvh - 90px)); padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.opal-intro-edition, .opal-intro-overline { color: #c4d4ec; font-size: 10px; font-weight: 550; letter-spacing: .22em; text-transform: uppercase; }
+.opal-intro-edition { margin-bottom: 34px; }
+.opal-glass-sculpture { width: 330px; height: 215px; position: relative; perspective: 1000px; margin-bottom: 24px; }
+.opal-intro-sleeve {
+  position: absolute; width: 160px; height: 185px; left: 85px; top: 12px; border-radius: 24px;
+  border: 1px solid #e6f9ff80; overflow: hidden;
+  background: linear-gradient(135deg,#e8f9ff55,#cde7ff0d 45%,#c7b4ed38), #182b4544;
+  box-shadow: inset 0 1px #fff9, inset 1px 0 #d9fcff55, inset 0 -1px #8296b977, 0 25px 40px #060d2744;
+  backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+  display: flex; align-items: center; justify-content: center;
+}
+.opal-intro-sleeve::before { content: ''; position: absolute; inset: 0; background: url('/artwork/onboarding-hologram.jpeg') center/cover; opacity: .28; mix-blend-mode: screen; }
+.opal-intro-sleeve::after { content: ''; position: absolute; inset: -50%; background: linear-gradient(120deg, transparent 35%,#f5fdff44 48%,transparent 62%); transform: translateX(-30%); animation: opal-foil 8s ease-in-out infinite alternate; }
+.opal-intro-sleeve img { position: relative; width: 95px; filter: drop-shadow(0 10px 18px #111c5866); }
+.opal-intro-sleeve span { position: absolute; bottom: 15px; font-size: 9px; letter-spacing: .04em; color: #f3f7ff; }
+.sleeve-left { transform: translateX(-104px) rotateY(22deg) rotate(-13deg) scale(.87); animation: opal-left-float 7s ease-in-out infinite alternate; }
+.sleeve-right { transform: translateX(104px) rotateY(-22deg) rotate(13deg) scale(.87); animation: opal-right-float 8s ease-in-out infinite alternate; }
+.sleeve-center { z-index: 1; transform: translateY(-8px); animation: opal-center-float 6s ease-in-out infinite alternate; }
+.opal-intro-copy { position: relative; z-index: 2; }
+.opal-intro h2 { margin: 12px 0; font: 400 clamp(42px,5.8vw,70px)/1.05 Georgia,serif; letter-spacing: -.055em; color: #f4f7ff; }
+.opal-intro-copy p { margin: 0; font-size: 14px; color: #bccbe1; }
+.opal-intro-enter, .cinematic-welcome .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px;
+  border: 1px solid #e1efff66; border-radius: 99px; padding: 11px 24px;
+  color: #f2f7ff; background: linear-gradient(135deg,#f0f9ff30,#b5c9e511 55%,#d4e2ff20);
+  box-shadow: inset 0 1px #fff7, inset 0 -1px #dceaff22, 0 7px 18px #060f2722;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); cursor: pointer; font: inherit; font-size: 13px;
+  transition: background .2s ease, box-shadow .2s ease;
+}
+.opal-intro-enter { margin-top: 28px; min-width: 152px; }
+.opal-intro-enter:hover, .cinematic-welcome .button:hover { background: linear-gradient(135deg,#eff8ff55,#b5c9e522); box-shadow: inset 0 1px #fff9, 0 0 22px #a1cdff18; }
+.opal-intro-enter:focus-visible { outline: 2px solid #d7eaff; outline-offset: 5px; }
+.opal-intro-credit { margin-top: 26px; font-size: 9px; color: #c0cfe0a6; letter-spacing: .04em; }
+.opal-experience-content { animation: opal-stage-arrive .65s cubic-bezier(.2,.7,.2,1) both; }
+.cinematic-welcome .onboarding-scene { min-height: 380px; }
+.cinematic-welcome .onboarding-copy h2 em, .cinematic-welcome .whats-new-copy h2 em { font-style: normal; color: #dce8ff; }
+.cinematic-welcome .onboarding-demo { background: linear-gradient(145deg,#d1e5ff18,#101c3266); border: 1px solid #dceaff40; border-radius: 24px; box-shadow: inset 0 1px #fff5, 0 16px 30px #050d2522; backdrop-filter: blur(20px); }
+.cinematic-welcome .onboarding-footer { background: #0b172e30; border-color: #deedff26; padding: 20px 28px; }
+.cinematic-welcome .button-primary { background: linear-gradient(140deg,#edf7ff55,#a8c5f233); color: #f4f8ff; }
+.cinematic-welcome .whats-new-art-panel { background: #11203944; }
+.cinematic-welcome .whats-new-icon { border-radius: 14px; background: linear-gradient(145deg,#d4e7ff24,#afc9f70d); box-shadow: inset 0 1px #fff4; }
+@keyframes opal-stage-arrive { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes opal-tide { from { transform: translate3d(-2%,0,0) rotate(-20deg); } to { transform: translate3d(24%,18%,0) rotate(35deg); } }
+@keyframes opal-foil { to { transform: translateX(30%); } }
+@keyframes opal-left-float { to { transform: translate(-108px,-12px) rotateY(18deg) rotate(-10deg) scale(.87); } }
+@keyframes opal-right-float { to { transform: translate(108px,-8px) rotateY(-18deg) rotate(10deg) scale(.87); } }
+@keyframes opal-center-float { to { transform: translateY(-17px) rotate(2deg); } }
+@media (max-height: 650px) { .opal-glass-sculpture { height: 165px; margin-bottom: 8px; transform: scale(.8); } .opal-intro-edition { margin-bottom: 8px; } .opal-intro-enter { margin-top: 16px; } .opal-intro-credit { margin-top: 14px; } }
+@media (prefers-reduced-motion: reduce) { .opal-cinematic-atmosphere *, .cinematic-welcome, .cinematic-welcome * { animation: none !important; transition: none !important; } }
+.cinematic-welcome .button.button-primary { color: #14223c; background: linear-gradient(140deg,#edf7ff,#bbcff1); border-color: #f1f8ff99; box-shadow: inset 0 1px #fff, 0 6px 24px #8aaee52b; }
+.cinematic-welcome .button.button-primary:hover { color: #14223c; background: linear-gradient(140deg,#fff,#cde0ff); }
+/* Miniature OPAL carousel sleeves: square artwork inside a full glass frame. */
+.opal-glass-sculpture { height: 225px; }
+.opal-intro-sleeve { box-sizing: border-box; height: 206px; padding: 7px; display: flex; flex-direction: column; justify-content: flex-start; gap: 0; border-radius: 19px; background: linear-gradient(135deg,#d5e7ff55,#bed5fa28 45%,#d8c9ed55); }
+.opal-intro-sleeve::before { opacity: .08; }
+.opal-intro-cover { width: 100%; aspect-ratio: 1; flex: none; border-radius: 13px; overflow: hidden; position: relative; box-shadow: inset 0 0 0 1px #f2f8ff38; }
+.opal-intro-sleeve .opal-intro-cover img { width: 100%; height: 100%; object-fit: cover; filter: none; display: block; }
+.opal-intro-sleeve-meta { position: relative; width: 100%; min-width: 0; padding: 9px 5px 4px; text-align: center; }
+.opal-intro-sleeve-meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f5f8ff; font-size: 12px; font-weight: 600; letter-spacing: -.025em; }
+.opal-intro-sleeve-meta small { display: block; margin-top: 3px; font-size: 8px; color: #d7e4f8c9; }
+/* Emblem-led art direction: an orbiting, dimensional mark opens into the scene. */
+.opal-intro { position: relative; min-height: min(690px, calc(100dvh - 90px)); padding: 28px; isolation: isolate; }
+.opal-intro-edition { margin: 0 0 14px; font-size: 11px; }
+.opal-emblem-stage { position: relative; width: 260px; height: 230px; perspective: 850px; margin-bottom: 12px; }
+.opal-emblem-volume { position: absolute; inset: 18px 32px 20px; transform-style: preserve-3d; animation: opal-emblem-turn 12s ease-in-out infinite; }
+.opal-emblem-volume img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.opal-emblem-face { transform: translateZ(18px); filter: drop-shadow(0 14px 20px #09112d77); }
+.opal-emblem-depth { transform: translateZ(-8px) translate(4px,5px); filter: brightness(.52) blur(1px); opacity: .8; }
+.opal-emblem-halo { position: absolute; inset: -16px; border-radius: 50%; background: conic-gradient(from 40deg,#7ed7f533,#baa4f54d,#f3c7e333,#8be7df33,#7ed7f533); filter: blur(35px); animation: opal-emblem-swirl 24s linear infinite; }
+.opal-emblem-orbit { position: absolute; inset: 20px -15px; border: 1px solid #d3edff36; border-radius: 50%; transform: rotateX(64deg) rotate(-25deg); box-shadow: inset 0 1px #fff4,0 0 25px #9fd8ff0a; }
+.opal-emblem-reflection { position: absolute; width: 110px; height: 13px; left: 75px; bottom: 0; background: #b2d7ff44; filter: blur(13px); border-radius: 50%; }
+.opal-intro .opal-glass-sculpture { position: absolute; z-index: -1; top: 85px; height: 225px; width: 330px; opacity: .55; transform: scale(.65); filter: saturate(.65); }
+.opal-intro .sleeve-center { opacity: .15; }
+.opal-intro .sleeve-left { left: -135px; }
+.opal-intro .sleeve-right { left: 305px; }
+.opal-intro-copy .opal-intro-overline { font-size: 9px; letter-spacing: .24em; color: #b7d6f0; }
+.opal-intro-copy h2 { margin: 14px 0 18px; font-size: clamp(46px,6.8vw,78px); line-height: .98; letter-spacing: -.05em; }
+.opal-intro-copy p { font-size: 13px; }
+.opal-intro .opal-intro-enter { margin-top: 26px; min-width: 172px; }
+.opal-intro.is-departing .opal-emblem-stage { animation: opal-emblem-expand .85s cubic-bezier(.45,0,.4,1) forwards; }
+.opal-intro.is-departing :is(.opal-intro-copy,.opal-intro-edition,.opal-intro-enter,.opal-intro-credit,.opal-glass-sculpture) { opacity: 0; transition: opacity .4s ease; }
+@keyframes opal-emblem-turn { 0%,100% {transform: rotateY(-24deg) rotateX(10deg) rotate(-8deg);} 50% {transform: rotateY(25deg) rotateX(-7deg) rotate(10deg);} }
+@keyframes opal-emblem-swirl { to {transform: rotate(360deg);} }
+@keyframes opal-emblem-expand { to {transform: rotate(110deg) scale(7);filter: blur(20px);opacity:0;} }
+.cinematic-welcome .onboarding-compare-demo { padding: 17px; gap: 13px; }
+.onboarding-compare-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.onboarding-compare-pair > div { display: grid; gap: 5px; padding: 12px; border: 1px solid #dce9ff29; border-radius: 17px; background: #a9caff0d; }
+.onboarding-compare-pair > .is-selected { border-color: #ccddff9c; background: #b7d1ff24; box-shadow: inset 0 0 0 1px #c9dfff22; }
+.onboarding-compare-pair small { font-size: 8px; letter-spacing: .1em; color: #c2d3ef; }
+.onboarding-compare-pair strong { font-size: 13px; color: #f2f6ff; }
+.onboarding-compare-pair span { font-size: 9px; color: #b0c4df; }
+.onboarding-compare-transport { display: flex; justify-content: center; align-items: center; gap: 10px; width: max-content; max-width: 100%; margin: auto; padding: 5px 10px 5px 5px; border: 1px solid #c4d6f633; border-radius: 99px; background: #0e1b32a1; }
+.onboarding-compare-transport .onboarding-versions { margin: 0; gap: 2px; padding: 3px; border-radius: 99px; }
+.onboarding-compare-transport .onboarding-versions button { padding: 6px 12px; min-width: 30px; border-radius: 99px; }
+.onboarding-compare-transport > span { font-size: 10px; color: #c5d7f2; font-variant-numeric: tabular-nums; }
+.onboarding-compare-transport .demo-play { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #c5d9ff; color: #15223c; cursor: pointer; }
+.onboarding-compare-demo .onboarding-demo-wave { border-radius: 99px; overflow: hidden; padding: 10px; background: #0d19354d; }
+.onboarding-compare-tools { display: flex; justify-content: center; gap: 7px; }
+.onboarding-compare-tools button { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; border: 1px solid #d1e6ff33; background: #d3e7ff0d; color: #c5d5f0; font: inherit; font-size: 9px; cursor: pointer; }
+.onboarding-compare-tools button[aria-pressed="true"] { color: #15223c; background: #c5d9ff; border-color: #e3efff; }
+.onboarding-compare-demo .onboarding-demo-footer { gap: 8px; flex-wrap: wrap; }
+.onboarding-compare-demo .onboarding-demo-footer > small { font-size: 9px; color: #b9cee9; }
+@media (max-height: 700px) { .opal-emblem-stage { height: 160px; width: 200px; margin:0; } .opal-intro-copy h2 { font-size: 46px; } .opal-intro .opal-intro-credit {margin-top:14px;} }
+@media (prefers-reduced-motion: reduce) { .cinematic-welcome .opal-emblem-stage, .cinematic-welcome .opal-emblem-stage * { animation: none !important; } }
+/* Arrival: the emblem is a short launch gesture; the library becomes the hero. */
+.opal-arrival { position: relative; min-height: min(640px, calc(100dvh - 100px)); padding: 30px 16px; display: grid; place-items: center; }
+.opal-arrival-content { display: flex; flex-direction: column; align-items: center; width: 100%; transition: opacity .5s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.opal-arrival.is-opening .opal-arrival-content { opacity: 0; transform: translateY(18px) scale(.98); }
+.opal-arrival-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 34px; color: #d9e7fa; font-size: 13px; letter-spacing: .23em; }
+.opal-arrival-brand img { width: 26px; height: 26px; object-fit: contain; }
+.opal-arrival-carousel { width: min(100%, 700px); height: 260px; position: relative; perspective: 1100px; margin-bottom: 28px; }
+.opal-arrival-card { position: absolute; top: 5px; left: calc(50% - 100px); width: 200px; height: 239px; box-sizing: border-box; padding: 7px; border: 1px solid #e5efff65; border-radius: 24px; background: linear-gradient(140deg,#d8ebff55,#b8cae723 60%,#d1daf34d); box-shadow: inset 0 1px #f7fdffb3,0 18px 40px #050a1a59; overflow: hidden; }
+.opal-arrival-art { width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 17px; }
+.opal-arrival-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.opal-arrival-meta { padding: 9px 6px 0; text-align: center; }
+.opal-arrival-meta strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; letter-spacing: -.02em; color: #f4f7ff; }
+.opal-arrival-meta small { display: block; margin-top: 3px; color: #d6e2f8b8; font-size: 9px; }
+.arrival-card-0 { z-index: 0; opacity: .48; transform: translate(-235px,20px) rotateY(28deg) rotate(-15deg) scale(.72); }
+.arrival-card-1 { z-index: 1; opacity: .88; transform: translate(-145px,5px) rotateY(18deg) rotate(-9deg) scale(.9); }
+.arrival-card-2 { z-index: 3; transform: translateY(-12px); }
+.arrival-card-3 { z-index: 1; opacity: .88; transform: translate(145px,5px) rotateY(-18deg) rotate(9deg) scale(.9); }
+.arrival-card-4 { z-index: 0; opacity: .48; transform: translate(235px,20px) rotateY(-28deg) rotate(15deg) scale(.72); }
+.opal-arrival-copy { text-align: center; }
+.opal-arrival-copy h2 { font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size: clamp(28px,3.4vw,42px); letter-spacing: -.045em; line-height: 1.16; font-weight: 450; margin: 0 0 12px; color: #f2f6ff; }
+.opal-arrival-copy p { margin: 0; font-size: 13px; color: #bdcce1; }
+.opal-arrival-continue { display: flex; align-items: center; gap: 22px; padding: 6px 7px 6px 21px; margin-top: 28px; min-height: 43px; border: 1px solid #f1f8ffb3; border-radius: 99px; background: linear-gradient(135deg,#f0f8ff,#c8d8f0); color: #152239; box-shadow: inset 0 1px #fff,0 8px 24px #91b4e31a; cursor: pointer; font: inherit; font-size: 12px; }
+.opal-arrival-continue span { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: #182741; color: #eef6ff; }
+.opal-arrival-continue:hover { background: #fff; }
+.opal-arrival-continue:focus-visible { outline: 2px solid #dcecff; outline-offset: 5px; }
+.opal-launch-mark { position: absolute; width: 180px; height: 180px; left: calc(50% - 90px); top: calc(50% - 90px); perspective: 800px; pointer-events: none; animation: opal-launch-release 1.9s cubic-bezier(.5,0,.3,1) both; }
+.opal-launch-mark img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 16px 28px #a9cffa33); }
+.opal-launch-mark > div { position: absolute; inset: -30%; border-radius: 50%; background: conic-gradient(#8fe4f02e,#d9b3ec55,#99bbfa33,#8fe4f02e); filter: blur(30px); z-index: -1; }
+.opal-launch-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.opal-arrival.is-leaving .opal-arrival-content { opacity: 0; transform: translateY(-10px) scale(1.015); }
+@keyframes opal-launch-release { 0% { opacity: 0; transform: rotateY(-60deg) rotate(-25deg) scale(.5); } 25% {opacity: 1;} 60% {opacity: 1;transform: rotateY(20deg) rotate(8deg) scale(1);} 100% {opacity: 0;transform: rotate(100deg) scale(6);filter: blur(18px);} }
+@media (max-height: 700px) { .opal-arrival {padding-block: 12px;} .opal-arrival-brand {margin-bottom: 18px;} .opal-arrival-carousel {height: 215px; transform: scale(.83); margin-bottom:0;} .opal-arrival-continue {margin-top:20px;} }
+@media (prefers-reduced-motion: reduce) { .opal-arrival-content {transition: none;} }
+.cinematic-welcome .opal-arrival-copy h2 { font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size: clamp(28px,3.2vw,38px); font-weight: 450; letter-spacing: -.04em; line-height: 1.2; margin: 0 0 12px; }
+.opal-arrival-card { background: linear-gradient(140deg,#d8ebff45,#b8cae71c 60%,#d1daf333), #283750; }
+/* The opening dissolves across the app viewport, outside the content dialog. */
+:root .modal-backdrop .import-prompt.cinematic-welcome.cinematic-intro {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent; overflow: auto;
+}
+.opal-window-launch { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; border: 0; border-radius: 0; background: transparent; }
+.opal-window-launch .opal-launch-mark { border: 0; outline: 0; box-shadow: none; background: transparent; }
+.opal-window-launch .opal-launch-mark img { mask-image: radial-gradient(ellipse at center,#000 65%,transparent 99%); -webkit-mask-image: radial-gradient(ellipse at center,#000 65%,transparent 99%); border: 0; outline: 0; }
+@keyframes opal-launch-release { 0% {opacity:0;transform:rotateY(-60deg) rotate(-25deg) scale(.5);} 25% {opacity:1;} 55% {opacity:1;transform:rotateY(20deg) rotate(8deg) scale(1);} 82% {opacity:0;transform:rotate(80deg) scale(3);filter:blur(20px);} 100% {opacity:0;transform:rotate(100deg) scale(4);filter:blur(26px);} }
+.opal-arrival { min-height: 100%; box-sizing: border-box; width: 100%; padding: clamp(24px,5vh,60px) 24px; }
+.opal-arrival-content { max-width: 880px; margin-inline: auto; }
+.opal-arrival-copy { width: 100%; max-width: 620px; margin-inline: auto; text-align: center; }
+.cinematic-welcome .opal-arrival-copy h2 { text-align: center; text-wrap: balance; }
+.opal-arrival-copy p { text-align: center; text-wrap: balance; }
+.opal-arrival-continue { margin-inline: auto; }
+.opal-arrival-continue { position: relative; justify-content: center; min-width: 180px; padding: 12px 48px 12px 22px; }
+.opal-arrival-continue > span { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+.opal-arrival-card { opacity: 1; background: linear-gradient(140deg,#3f526d,#27374f); }
+.arrival-card-0, .arrival-card-4 { filter: brightness(.67); }
+.arrival-card-1, .arrival-card-3 { filter: brightness(.88); }
+.cinematic-welcome .onboarding-compare-demo { display: flex; flex-direction: column; gap: 16px; width: 100%; box-sizing: border-box; }
+.onboarding-compare-demo .onboarding-demo-heading { justify-content: center; text-align: center; margin: 0; }
+.onboarding-compare-demo .onboarding-demo-heading > div { gap: 5px; }
+.onboarding-compare-demo .onboarding-compare-pair > div { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; border-radius: 99px; }
+.onboarding-compare-demo .onboarding-compare-pair small { font-size: 10px; }
+.onboarding-compare-demo .onboarding-compare-pair strong { font-size: 11px; font-weight: 500; }
+.onboarding-compare-demo .onboarding-demo-wave { margin: 0; min-height: 64px; }
+.onboarding-compare-demo .onboarding-compare-caption { margin: 0; text-align: center; color: #bdcee6; font-size: 10px; line-height: 1.4; }
+@media (max-width: 760px) {
+  .opal-arrival-carousel { width: 560px; max-width: 100%; height: 220px; }
+  .opal-arrival-card { width: 160px; height: 197px; left: calc(50% - 80px); border-radius: 20px; }
+  .arrival-card-0 {transform:translate(-175px,20px) rotateY(28deg) rotate(-15deg) scale(.72);}
+  .arrival-card-1 {transform:translate(-108px,5px) rotateY(18deg) rotate(-9deg) scale(.9);}
+  .arrival-card-3 {transform:translate(108px,5px) rotateY(-18deg) rotate(9deg) scale(.9);}
+  .arrival-card-4 {transform:translate(175px,20px) rotateY(-28deg) rotate(15deg) scale(.72);}
+  :root .modal-backdrop .cinematic-welcome:not(.cinematic-intro) {width:calc(100vw - 32px);max-height:calc(100dvh - 32px);border-radius:26px;}
+  .cinematic-welcome .onboarding-scene {grid-template:"visual" "copy" / 1fr;min-height:0;}
+  .cinematic-welcome .onboarding-visual {padding:20px;border:0;}
+  .cinematic-welcome .onboarding-compare-demo {max-width:360px;margin:auto;}
+  .cinematic-welcome .onboarding-copy {padding:20px;}
+  .cinematic-welcome .onboarding-copy h2 {font-size:36px;}
+  .cinematic-welcome .onboarding-footer {padding:14px;gap:10px;}
+}
+@media (max-width: 480px) {
+  .opal-arrival {padding-inline:16px;}
+  .opal-arrival-carousel {height:185px;}
+  .opal-arrival-card {width:130px;height:164px;left:calc(50% - 65px);padding:5px;border-radius:18px;}
+  .opal-arrival-art {border-radius:13px;}
+  .opal-arrival-meta {padding-top:7px;}
+  .opal-arrival-meta small {display:none;}
+  .arrival-card-0,.arrival-card-4 {visibility:hidden;}
+  .arrival-card-1 {transform:translate(-86px,5px) rotate(-10deg) scale(.85);}
+  .arrival-card-3 {transform:translate(86px,5px) rotate(10deg) scale(.85);}
+  .opal-arrival-brand {margin-bottom:24px;}
+  .cinematic-welcome .onboarding-footer {display:flex;justify-content:space-between;flex-wrap:wrap;}
+  .cinematic-welcome .onboarding-footer .button {padding:10px 16px;}
+}
+@media (max-height: 620px) and (min-width: 761px) {
+  .opal-arrival {padding-block:18px;}
+  .opal-arrival-carousel {height:205px;transform:scale(.78);margin-block:-20px 0;}
+  .opal-arrival-brand {margin-bottom:12px;}
+  .opal-arrival-continue {margin-top:18px;}
+  .cinematic-welcome .onboarding-scene {min-height:0;}
+  .cinematic-welcome .onboarding-copy {padding:24px;}
+  .cinematic-welcome .onboarding-copy h2 {font-size:38px;}
+}
+/* Same geometry as the library carousel: yaw only, level centers, no fan tilt. */
+.cinematic-welcome .opal-arrival-carousel {
+  position: relative; container-type: inline-size; width: min(100%,700px); height: auto;
+  aspect-ratio: 2.07; margin: 0 auto 32px; transform: none; perspective: none;
+  --sleeve-width:37.5cqw; --near-offset:20.5cqw; --far-offset:34cqw;
+}
+.cinematic-welcome .opal-arrival-card {
+  --x:0px; --yaw:0deg; --scale:1;
+  top:50%; left:50%; width:var(--sleeve-width); height:auto;
+  padding:clamp(5px,.9cqw,9px) clamp(5px,.9cqw,9px) 0;
+  border-radius:clamp(17px,3.5cqw,34px); opacity:1; filter:none;
+  transform-origin:center;
+  transform:translate3d(calc(-50% + var(--x)),-50%,0) perspective(90cqw) rotateY(var(--yaw)) scale(var(--scale));
+  background:linear-gradient(168deg,#777f96,#606880 70%,#5b637d);
+  box-shadow:0 24px 56px #080e2445,inset 0 -1px #111a343d;
+}
+.cinematic-welcome .opal-arrival-art {border-radius:clamp(12px,2.6cqw,25px);}
+.cinematic-welcome .opal-arrival-meta {box-sizing:border-box; min-height:clamp(48px,10.4cqw,102px);padding:5px 9px 7px;display:grid;align-content:center;gap:2px;}
+.cinematic-welcome .opal-arrival-meta strong {font-size:clamp(14px,2.7cqw,24px);font-weight:500;letter-spacing:-.035em;}
+.cinematic-welcome .opal-arrival-meta small {display:block;margin:0;font-size:clamp(10px,1.6cqw,14px);}
+.cinematic-welcome .opal-arrival-card[data-offset="0"] {z-index:6;background:radial-gradient(ellipse at 0 0,#eff7ff33,transparent 65%),linear-gradient(180deg,#7983a2,#657092 78%,#626c8e);border-color:#e5eeff9e;}
+.cinematic-welcome .opal-arrival-card[data-offset="-1"] {--x:calc(-1 * var(--near-offset));--yaw:41deg;--scale:.875;z-index:4;}
+.cinematic-welcome .opal-arrival-card[data-offset="1"] {--x:var(--near-offset);--yaw:-41deg;--scale:.875;z-index:4;}
+.cinematic-welcome .opal-arrival-card[data-offset="-2"] {--x:calc(-1 * var(--far-offset));--yaw:49deg;--scale:.76;z-index:2;visibility:visible;}
+.cinematic-welcome .opal-arrival-card[data-offset="2"] {--x:var(--far-offset);--yaw:-49deg;--scale:.76;z-index:2;visibility:visible;}
+.cinematic-welcome .opal-arrival-card[data-offset="-1"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="1"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.91) saturate(.82);}
+.cinematic-welcome .opal-arrival-card[data-offset="-2"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="2"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.83) saturate(.75);}
+.cinematic-welcome .opal-arrival-copy {display:flex;flex-direction:column;align-items:center;width:100%;text-align:center;}
+.cinematic-welcome .opal-arrival-copy p {box-sizing:border-box;width:100%;max-width:none;margin:0 auto;text-align:center;text-wrap:balance;}
+@media(max-width:760px){.cinematic-welcome .opal-arrival-carousel{aspect-ratio:1.76;--sleeve-width:44cqw;--near-offset:19cqw;--far-offset:32cqw;}}
+@media(max-width:520px){.cinematic-welcome .opal-arrival-carousel{aspect-ratio:1.48;--sleeve-width:52cqw;--near-offset:21cqw;--far-offset:35cqw;}}
+@media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-carousel{width:min(100%,520px);margin-bottom:20px;}}
+
+/* A stronger editorial voice; carousel geometry remains identical to the library. */
+.cinematic-welcome .opal-arrival-brand {font-weight:600;letter-spacing:.24em;}
+.cinematic-welcome .opal-arrival-copy h2 {font-family:Inter,"SF Pro Display",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:600;font-size:clamp(32px,4vw,48px);letter-spacing:-.05em;line-height:1.12;}
+.cinematic-welcome .opal-arrival-copy p {font-weight:450;letter-spacing:.005em;color:#c7d3e8;}
+.cinematic-welcome .opal-arrival-meta strong {font-family:Inter,"SF Pro Display",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:600;letter-spacing:-.025em;line-height:1.22;}
+.cinematic-welcome .opal-arrival-meta small {color:#d8e2f3c9;font-weight:450;letter-spacing:.015em;}
+.cinematic-welcome .opal-arrival-continue {font-weight:600;font-size:13px;}
+.cinematic-welcome .opal-arrival-card {background:linear-gradient(160deg,#6a7da0,#495d80 70%,#455576);}
+.cinematic-welcome .opal-arrival-card[data-offset="0"] {background:radial-gradient(ellipse at 0 0,#eff7ff2b,transparent 65%),linear-gradient(170deg,#7588b0,#566b97 78%,#52648d);}
+.cinematic-welcome .opal-arrival-card[data-offset="-1"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="1"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.94) saturate(.95);}
+.cinematic-welcome .opal-arrival-card[data-offset="-2"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="2"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.86) saturate(.9);}
+
+/* Broad color currents, like the player: only transforms move, not the content. */
+:root .onboarding-ambient.opal-cinematic-atmosphere {background:radial-gradient(ellipse at 50% 18%,#283958,transparent 74%),#0c1427;}
+:root .onboarding-ambient.opal-cinematic-atmosphere::after {background:radial-gradient(ellipse at 50% 42%,#0b142733 15%,#080e208c 88%),linear-gradient(180deg,#0a13251a,#0b12274d);}
+.opal-cinematic-atmosphere .opal-aurora {width:92vw;height:82vh;border-radius:46%;filter:blur(64px);will-change:auto;animation:none;}
+.opal-cinematic-atmosphere .aurora-one {left:-18vw;top:-24vh;opacity:.52;background:radial-gradient(ellipse at 42% 45%,#768fd0b3,#607bc17a 35%,#6c6abc47 58%,transparent 76%);transform:translate3d(-8vw,4vh,0) rotate(-16deg) scale(1.08,.96);}
+.opal-cinematic-atmosphere .aurora-two {right:-20vw;bottom:-28vh;opacity:.48;background:radial-gradient(ellipse at 50% 50%,#a18bd4a6,#8578bc70 39%,#637eb345 60%,transparent 76%);transform:translate3d(12vw,-7vh,0) rotate(18deg) scale(1.12,.92);}
+.opal-cinematic-atmosphere .aurora-three {left:12vw;top:29vh;width:74vw;height:56vh;opacity:.28;background:radial-gradient(ellipse,#86bdd478,#8293db54 42%,transparent 72%);transform:translate3d(0,-8vh,0) rotate(-18deg);}
+@media(prefers-reduced-motion:no-preference){
+  .opal-cinematic-atmosphere .opal-aurora {will-change:transform;}
+  .opal-cinematic-atmosphere .aurora-one {animation:opal-welcome-current-blue 14s cubic-bezier(.42,.18,.58,.82) infinite;}
+  .opal-cinematic-atmosphere .aurora-two {animation:opal-welcome-current-lavender 19s cubic-bezier(.42,.18,.58,.82) infinite;}
+  .opal-cinematic-atmosphere .aurora-three {animation:opal-welcome-current-pearl 23s cubic-bezier(.42,.18,.58,.82) infinite;}
+}
+@keyframes opal-welcome-current-blue {
+  0%,100% {transform:translate3d(-8vw,4vh,0) rotate(-16deg) scale(1.08,.96);}
+  25% {transform:translate3d(6vw,18vh,0) rotate(-3deg) scale(1.18,1.08);}
+  50% {transform:translate3d(30vw,7vh,0) rotate(16deg) scale(1.07,1.16);}
+  75% {transform:translate3d(10vw,-8vh,0) rotate(3deg) scale(1.2,.96);}
+}
+@keyframes opal-welcome-current-lavender {
+  0%,100% {transform:translate3d(12vw,-7vh,0) rotate(18deg) scale(1.12,.92);}
+  25% {transform:translate3d(-6vw,-20vh,0) rotate(4deg) scale(1.22,1.08);}
+  50% {transform:translate3d(-29vw,-2vh,0) rotate(-15deg) scale(1.1,1.14);}
+  75% {transform:translate3d(-4vw,12vh,0) rotate(-3deg) scale(1.24,.96);}
+}
+@keyframes opal-welcome-current-pearl {
+  0%,100% {transform:translate3d(0,-8vh,0) rotate(-18deg) scale(1.05,.9);}
+  25% {transform:translate3d(17vw,4vh,0) rotate(-3deg) scale(1.12,1.05);}
+  50% {transform:translate3d(-2vw,16vh,0) rotate(14deg) scale(1.18,.95);}
+  75% {transform:translate3d(-15vw,2vh,0) rotate(2deg) scale(1.08,1.1);}
+}
+@media(prefers-reduced-motion:reduce){.opal-cinematic-atmosphere .opal-aurora{animation:none!important;will-change:auto;}}
+@media(max-width:520px){.cinematic-welcome .opal-arrival-copy h2{font-size:32px;}.opal-cinematic-atmosphere .opal-aurora{filter:blur(42px);}}
+@media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-copy h2{font-size:36px;}}
+
+/* More legible color movement: broad Listen-style ribbons with a light soft edge. */
+.opal-cinematic-atmosphere .opal-aurora {filter:blur(24px);}
+.opal-cinematic-atmosphere .aurora-one {opacity:.62;}
+.opal-cinematic-atmosphere .aurora-two {opacity:.6;}
+.opal-cinematic-atmosphere .aurora-three {opacity:.36;}
+.opal-cinematic-atmosphere .opal-welcome-ribbon {position:absolute;inset:-22%;transform-origin:center;filter:blur(12px);pointer-events:none;}
+.opal-cinematic-atmosphere .welcome-ribbon-near {background:radial-gradient(ellipse 42% 20% at 24% 63%,#6a93e17d,transparent 100%),radial-gradient(ellipse 29% 25% at 74% 31%,#b49ad67d,transparent 100%);transform:translate3d(-12%,-9%,0) rotate(-25deg) scale(1.08);}
+.opal-cinematic-atmosphere .welcome-ribbon-far {background:radial-gradient(ellipse 43% 24% at 60% 54%,#9e8bda80,transparent 100%),radial-gradient(ellipse 31% 17% at 28% 30%,#82bdcf52,transparent 100%);transform:translate3d(13%,8%,0) rotate(22deg) scale(1.15);}
+:root .onboarding-ambient.opal-cinematic-atmosphere::after {background:radial-gradient(ellipse at 50% 48%,#0b14272b 12%,#080e2070 92%),linear-gradient(180deg,#0a132510,#0b12272b);}
+@media(prefers-reduced-motion:no-preference){
+  .opal-cinematic-atmosphere .opal-welcome-ribbon {will-change:transform;}
+  .opal-cinematic-atmosphere .welcome-ribbon-near {animation:opal-welcome-ribbon-near 12s cubic-bezier(.45,0,.55,1) infinite alternate;}
+  .opal-cinematic-atmosphere .welcome-ribbon-far {animation:opal-welcome-ribbon-far 16s -5s cubic-bezier(.45,0,.55,1) infinite alternate;}
+}
+@keyframes opal-welcome-ribbon-near {0%{transform:translate3d(-12%,-9%,0) rotate(-25deg) scale(1.08);}50%{transform:translate3d(12%,-4%,0) rotate(4deg) scale(1.24);}100%{transform:translate3d(-4%,14%,0) rotate(30deg) scale(1.12);}}
+@keyframes opal-welcome-ribbon-far {0%{transform:translate3d(13%,8%,0) rotate(22deg) scale(1.15);}45%{transform:translate3d(-12%,5%,0) rotate(-9deg) scale(1.3);}100%{transform:translate3d(4%,-15%,0) rotate(-32deg) scale(1.08);}}
+
+/* Separate brand, visual, message and action into four deliberate vertical beats. */
+.cinematic-welcome .opal-arrival-brand {margin-bottom:clamp(28px,4.5vh,48px);}
+.cinematic-welcome .opal-arrival-carousel {width:min(100%,700px,max(320px,calc((100dvh - 430px)*2.07)));margin-bottom:clamp(36px,6.5vh,72px);}
+.cinematic-welcome .opal-arrival-copy h2 {margin-bottom:16px;}
+.cinematic-welcome .opal-arrival-continue {margin-top:clamp(28px,4.5vh,48px);}
+@media(max-width:520px){.cinematic-welcome .opal-arrival-carousel{margin-bottom:36px;}.cinematic-welcome .opal-arrival-brand{margin-bottom:30px;}}
+@media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-brand{margin-bottom:22px;}.cinematic-welcome .opal-arrival-carousel{margin-bottom:30px;}.cinematic-welcome .opal-arrival-continue{margin-top:24px;}}
+
+/* Let the cards dissolve away before the shell settles into place. */
+:root .modal-backdrop .cinematic-welcome.is-exiting {animation:none;opacity:0;transform:translateY(-12px) scale(.985);transition:opacity .32s ease,transform .34s cubic-bezier(.4,0,.6,1);pointer-events:none;}
+.onboarding-ambient.opal-cinematic-atmosphere {transition:opacity .34s ease;}
+.onboarding-ambient.opal-cinematic-atmosphere[data-leaving=true] {opacity:0;}
+.modal-backdrop:has(.cinematic-welcome.is-exiting) {background-color:transparent;transition:background-color .34s ease;}
+@media(prefers-reduced-motion:reduce){.opal-cinematic-atmosphere .opal-welcome-ribbon{animation:none!important;will-change:auto;}.onboarding-ambient.opal-cinematic-atmosphere,:root .modal-backdrop .cinematic-welcome.is-exiting{transition:none;}}

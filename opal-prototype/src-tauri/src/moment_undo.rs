@@ -10,6 +10,7 @@ pub(super) struct Snapshot {
     moment: Option<MomentDto>,
     responses: Vec<Response>,
     children: Vec<String>,
+    passage: Option<(Option<i64>, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,10 +60,18 @@ pub(super) fn capture(connection: &Connection, moment_id: &str) -> Result<Snapsh
         let children = children
             .query_map([moment_id], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<String>>>()?;
+        let passage = connection
+            .query_row(
+                "SELECT end_ms,timing FROM moment_passages WHERE moment_id=?1",
+                [moment_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
         Ok(Snapshot {
             moment,
             responses,
             children,
+            passage,
         })
     };
     read().map_err(|error| format!("Could not read moment undo history: {error}"))
@@ -110,6 +119,16 @@ fn restore(connection: &mut Connection, change: &Change) -> Result<(), String> {
                  ON CONFLICT(id) DO UPDATE SET time_ms=excluded.time_ms, state=excluded.state, text=excluded.text, is_resolved=excluded.is_resolved, updated_at=excluded.updated_at",
                 params![moment.id, moment.track_id, moment.lineage_id, moment.time_ms, moment.state, moment.text, moment.is_resolved, moment.parent_id, moment.created_at, moment.updated_at],
             )?;
+            transaction.execute(
+                "DELETE FROM moment_passages WHERE moment_id=?1",
+                [&moment.id],
+            )?;
+            if let Some((end, timing)) = &change.before.passage {
+                transaction.execute(
+                    "INSERT INTO moment_passages(moment_id,end_ms,timing) VALUES(?1,?2,?3)",
+                    params![moment.id, end, timing],
+                )?;
+            }
             if change.after.moment.is_none() {
                 for response in &change.before.responses {
                     transaction.execute(
