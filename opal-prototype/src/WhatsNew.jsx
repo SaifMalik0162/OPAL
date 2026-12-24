@@ -1,17 +1,20 @@
 import React from "react";
-import { ArrowsLeftRight, Check, FileAudio, Headphones, Play, Repeat, Sparkle } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Check, Headphones, Play, Repeat, SlidersHorizontal, Sparkle, Wrench } from "@phosphor-icons/react";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
   version: "0.1.0-alpha.6",
   label: "Alpha 6",
-  summary: "A clearer path from your next bounce to your final mix.",
+  summary: "New tools for comparing versions and reviewing your mixes.",
 };
 const highlights = [
-  {Icon:ArrowsLeftRight,title:"Compare versions",detail:"Switch between local mixes, loop a passage, and match track loudness."},
-  {Icon:Headphones,title:"Focused Review",detail:"Review open moments directly inside Notes & Moments."},
-  {Icon:Sparkle,title:"Library improvements",detail:"Clearer track details and simpler local imports."},
+  {Icon:ArrowsLeftRight,title:"Compare versions",detail:"Switch seamlessly between versions, loop sections, adjust timing, and match loudness."},
+  {Icon:Headphones,title:"Review",detail:"Work through saved moments in Notes & Moments, resolve decisions, and export a summary."},
+  {Icon:SlidersHorizontal,title:"Track workspace & credits",detail:"Manage versions, key, and BPM, with editable track details and optional artist credits for tracks and projects."},
+  {Icon:Sparkle,title:"Refreshed welcome",detail:"A new animated introduction, sample artwork, and an updated A/B walkthrough."},
+  {Icon:Wrench,title:"Bug fixes & improvements",detail:"Simpler imports, smoother playback, consistent theme colors, and refined layouts throughout."},
 ];
+
 function ReleasePreview() {
   return <div className="whats-new-art-panel" aria-hidden="true"><div className="whats-new-profile-preview">
     <div className="release-compare a6-content">
