@@ -7,7 +7,7 @@ import { useWaveform } from "../player/useWaveform.js";
 import { WaveformLayer } from "../player/WaveformLayer.jsx";
 import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
 import "./alpha-six.css";
-import {syncAdjustment, waitForSeek} from "./sync.js";
+import {BufferPair} from "./buffer-pair.js";
 
 const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
 const group = t => t.groupId || t.id;
@@ -62,25 +62,16 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
   const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
   const [analyzing, setAnalyzing] = useState(false), [loaded, setLoaded] = useState("");
-  const audio = useRef([null, null]), chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null), switchRequest = useRef(0);
+  const chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null);
+  const [buffered,setBuffered] = useState(false);
   const state = useRef({side, playing, offset, loop, start, end}); state.current = {side, playing, offset, loop, start, end};
   const bounds = overlap(a?.durationMs || 0, b?.durationMs || 0, offset);
   const valid = bounds.end > bounds.start;
   const currentGains = gains(analysis?.[0], analysis?.[1]);
   function halt() {
     generation.current++;
-    audio.current.forEach(el => {if(el){el.pause();el.playbackRate=1;}});
+    if(chain.current){pos.current=chain.current.position();chain.current.stop();}
     setPlaying(false); state.current.playing = false;
-  }
-  function ensureChain() {
-    if (chain.current) return chain.current;
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const nodes = audio.current.map(el => {
-      const source = ctx.createMediaElementSource(el), gain = ctx.createGain();
-      source.connect(gain); gain.connect(ctx.destination);
-      return {source, gain};
-    });
-    chain.current = {ctx, nodes}; return chain.current;
   }
   function applyGains(next) {
     if (!chain.current) return;
@@ -94,30 +85,25 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   }
   async function playSide(next, target, shouldPlay) {
     const token = ++generation.current;
-    if (!valid || !audio.current.every(Boolean)) return;
+    if (!valid || !buffered || !chain.current) return;
     const x = clamp(target, bounds.start, bounds.end);
     setError("");
     try {
-      const {ctx} = ensureChain();
-      await ctx.resume();
+      const pair = chain.current;
+      await pair.ctx.resume();
       if (token !== generation.current) return;
-      audio.current.forEach((el, i) => { el.currentTime = Math.max(0, (x + (i ? offset : 0)) / 1000); });
-      await Promise.all(audio.current.map(waitForSeek));
-      if (token !== generation.current) return;
-      audio.current.forEach(el => {el.playbackRate = 1;});
-      state.current.side = next; setSide(next); pos.current = x; setPosition(x);
+      pair.stop();pair.positionMs=x;
+      state.current.side = next; setSide(next); pos.current=x;setPosition(x);
       applyGains(next);
-      if (shouldPlay) await Promise.all(audio.current.map(el => el.play()));
-      else audio.current.forEach(el => el.pause());
-      if (token !== generation.current) return;
-      state.current.playing = shouldPlay; setPlaying(shouldPlay);
+      if(shouldPlay) pair.start(x,offset,loop && end>start ? {start,end}:null);
+      state.current.playing=shouldPlay;setPlaying(shouldPlay);
     } catch(e) {
       if (token === generation.current) {halt();setError(errorText(e));}
     }
   }
   useEffect(() => {
     let active = true;
-    halt(); chain.current?.ctx.close().catch(() => {}); chain.current = null; setReady(false); setAnalysis(null); setNotes(["", ""]); setLoaded("");
+    halt(); setReady(false); setAnalysis(null); setNotes(["", ""]); setLoaded("");
     if (!a || !b) return;
     const key = aid + ":" + bid;
     invoke("get_comparison", {projectId: project.id, aId: aid, bId: bid}).then(({settings, notes: n}) => {
@@ -133,6 +119,17 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     }).catch(e => {if (active) setError(errorText(e));});
     return () => {active = false; generation.current++;};
   }, [aid, bid, project.id]);
+  useEffect(() => {
+    if(!a || !b) return;
+    const controller=new AbortController();let active=true;
+    const pair=new BufferPair(new (window.AudioContext || window.webkitAudioContext)());
+    chain.current=pair;setBuffered(false);
+    pair.load([a,b].map(t=>convertFileSrc(t.managedFilePath)),controller.signal)
+      .then(()=>{if(active)setBuffered(true);})
+      .catch(e=>{if(active)setError("Could not prepare comparison audio · "+errorText(e));});
+    return ()=>{active=false;controller.abort();pair.close().catch(()=>{});if(chain.current===pair)chain.current=null;};
+  },[aid,bid]);
+  useEffect(()=>{chain.current?.configureLoop(loop && start!=null ? start : null,loop ? end : null,offset);},[loop,start,end,offset]);
   useEffect(() => {
     if (!a || !b) {setAnalyzing(false); return;}
     let active = true; setAnalyzing(true); setAnalysis(null);
@@ -153,19 +150,9 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   useEffect(() => {
     if (!playing) return;
     const tick = () => {
-      const s = state.current, el = audio.current[s.side];
-      if (!el) return;
-      const x = Math.round(el.currentTime * 1000 - (s.side ? s.offset : 0));
-      pos.current = x; setPosition(x);
-      const idleIndex = 1 - s.side, idle = audio.current[idleIndex];
-      const expected = (x + (idleIndex ? s.offset : 0)) / 1000;
-      if (!el.seeking && el.readyState >= 3 && idle && !idle.seeking && idle.readyState >= 3) {
-        const correction = syncAdjustment(idle.currentTime - expected);
-        idle.playbackRate = correction.rate;
-      }
-      if (s.loop && s.start != null && s.end > s.start && x >= s.end && !audio.current.some(node => node.seeking)) {
-        audio.current.forEach((node,i) => {node.currentTime = (s.start + (i ? s.offset : 0)) / 1000;});
-      } else if (x >= bounds.end || el.ended) {halt(); pos.current = bounds.end; setPosition(bounds.end); return;}
+      const pair=chain.current;if(!pair)return;
+      const x=Math.round(pair.position());pos.current=x;setPosition(x);
+      if(!state.current.loop && x>=bounds.end){halt();pos.current=bounds.end;setPosition(bounds.end);return;}
       timer.current = requestAnimationFrame(tick);
     };
     timer.current = requestAnimationFrame(tick);
@@ -173,14 +160,11 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   }, [playing, bounds.end]);
   useEffect(() => () => {
     generation.current++; cancelAnimationFrame(timer.current);
-    audio.current.forEach(el => el?.pause());
-    chain.current?.ctx.close().catch(() => {}); chain.current = null;
+
   }, []);
   function selectSide(i) {
-    ++switchRequest.current;
     if (i === state.current.side || !ready) return;
     if (state.current.playing && chain.current) {
-      audio.current[i].playbackRate = 1;
       state.current.side = i; setSide(i); applyGains(i);
     } else void playSide(i, pos.current, false);
   }
@@ -227,7 +211,7 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     </div>)}</div>
     <section className="a6-surface">
       <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
-        <button className="a6-play" aria-label={playing ? "Pause" : "Play"} disabled={!ready || !valid} onClick={toggle}>{playing ? <Pause weight="fill"/> : <Play weight="fill"/>}</button>
+        <button className="a6-play" aria-label={playing ? "Pause" : "Play"} disabled={!ready || !valid || !buffered} onClick={toggle}>{playing ? <Pause weight="fill"/> : <Play weight="fill"/>}</button>
         <span className="a6-time">{time(position)} / {time(active.durationMs)}</span></div>
       <Wave track={active} position={position + (side ? offset : 0)} duration={active.durationMs}
         start={start == null ? 0 : start + (side ? offset : 0)} end={end == null ? 0 : end + (side ? offset : 0)}
@@ -257,7 +241,7 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     </section>
     <div className="a6-tools a6-console-footer"><button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button></div>
     {error && <p className="a6-error" role="alert">{error}</p>}
-    {[a,b].map((t,i) => <audio key={t.id} ref={el => {audio.current[i] = el;}} crossOrigin="anonymous" preload="auto" src={convertFileSrc(t.managedFilePath)}/>)}
+    {!buffered && !error && <small role="status">Preparing both versions…</small>}
   </div>;
 }
 
