@@ -162,7 +162,6 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
       if (!el.seeking && el.readyState >= 3 && idle && !idle.seeking && idle.readyState >= 3) {
         const correction = syncAdjustment(idle.currentTime - expected);
         idle.playbackRate = correction.rate;
-        if (correction.seek) idle.currentTime = Math.max(0, expected);
       }
       if (s.loop && s.start != null && s.end > s.start && x >= s.end && !audio.current.some(node => node.seeking)) {
         audio.current.forEach((node,i) => {node.currentTime = (s.start + (i ? s.offset : 0)) / 1000;});
@@ -177,13 +176,10 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     audio.current.forEach(el => el?.pause());
     chain.current?.ctx.close().catch(() => {}); chain.current = null;
   }, []);
-  async function selectSide(i) {
-    const request = ++switchRequest.current;
+  function selectSide(i) {
+    ++switchRequest.current;
     if (i === state.current.side || !ready) return;
     if (state.current.playing && chain.current) {
-      const token = generation.current;
-      try {await waitForSeek(audio.current[i]);} catch(e) {setError(errorText(e));return;}
-      if (request !== switchRequest.current || token !== generation.current) return;
       audio.current[i].playbackRate = 1;
       state.current.side = i; setSide(i); applyGains(i);
     } else void playSide(i, pos.current, false);

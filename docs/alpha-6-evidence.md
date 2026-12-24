@@ -67,3 +67,9 @@ Compare now derives its timeline from the audible deck. Only the muted deck rece
 The Compare Moment editor uses readable timestamps, optional passage end, familiar Keep/Change/Question/Idea buttons, autofocus note entry, compact pill controls and client-side time validation instead of raw millisecond number fields and a decision select.
 
 Validation: full verification passed 70 JavaScript tests and 57 Rust tests; the macOS QA debug bundle built and reopened. Native inspection confirmed the updated project route and an accent gradient in the Deep Plum track workspace. Further native actions repeatedly failed with UI state-change errors and an automation timeout. The complete appearance and Moment interaction matrix is therefore unverified, as is audible sync quality and Windows runtime. No release was published.
+
+### Follow-up: gradient precedence and instant A/B switching
+
+The non-OPAL theme selector had greater specificity than the shared menu rule, leaving track/project menus flat. The shared rule now includes the appearance attribute, and both flat theme overrides use the shared gradient. Frontend and native debug builds passed; full cross-theme visual verification remains pending.
+
+The seek-waiting switch path introduced a user-reported regression. It has been removed: playing A/B selection synchronously changes gains and restores the selected deck's normal rate, with no seek, play call or await. Muted-deck drift adjustment uses only bounded rate correction during playback; the earlier large-drift corrective seeks are also removed. The earlier console note about waiting on destination seeks and seeking large drift is superseded. Explicit transport seeks and initial readiness handling remain. All 70 JavaScript tests pass, including drift convergence and seek readiness. The rebuilt QA app reopened and native state showed active Compare playback. Audible smoothness was not independently measured.

@@ -7,7 +7,8 @@ test('small drift converges without repeated seeks in either direction', () => {
     for(let i=0;i<600;i++) {const correction=syncAdjustment(drift);assert.equal(correction.seek,false);drift+=(correction.rate-1)/60;}
     assert.ok(Math.abs(drift)<.009);
   }
-  assert.deepEqual(syncAdjustment(.3),{seek:true,rate:1});
+  assert.equal(syncAdjustment(.3).seek,false);
+  assert.equal(syncAdjustment(-.3).seek,false);
 });
 test('seek readiness waits for completion and releases listeners', async () => {
   const el = new EventTarget(); el.seeking=true;

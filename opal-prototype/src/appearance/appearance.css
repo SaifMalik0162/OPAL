@@ -112,7 +112,7 @@
 [data-appearance-theme]:not([data-appearance-theme="opal"]) :is(.import-prompt, .modal-form):where(:not(.onboarding-dialog, .whats-new-dialog)),
 [data-appearance-theme]:not([data-appearance-theme="opal"]) .recovery-card {
   border-color: var(--surface-line);
-  background: var(--glass-strong);
+  background: var(--premium-surface, var(--glass-strong));
   color: var(--ivory);
 }
 
@@ -688,7 +688,7 @@
 [data-appearance-scheme="light"] :is(.import-prompt, .modal-form):where(:not(.onboarding-dialog, .whats-new-dialog)),
 [data-appearance-scheme="light"] .recovery-card {
   border-color: var(--surface-line);
-  background: var(--glass-strong);
+  background: var(--premium-surface, var(--glass-strong));
   color: var(--ivory);
 }
 
