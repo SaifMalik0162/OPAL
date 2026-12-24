@@ -142,7 +142,7 @@
 .track-details-toolbar button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--accent-outline); border-radius: 99px; padding: 8px 14px; background: var(--accent-wash); color: var(--ivory); cursor: pointer; font: inherit; }
 .track-details-dialog .track-version-card { min-height: 76px; border-radius: 26px; }
 .track-details-dialog .track-version-select { min-height: 74px; padding: 14px 18px; }
-.track-details-dialog .track-details-actions { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; padding-top: 14px; }
+.track-details-dialog .track-details-actions { grid-template-columns: minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr); gap: 8px; padding-top: 14px; }
 .track-details-dialog .track-details-actions .button { min-height: 40px; padding-inline: 20px; font-size: 12px; }
 .track-details-dialog .track-info-notice { grid-column: 1/-1; }
 .a6-inline { container-type: inline-size; }
@@ -176,11 +176,16 @@
 .a6-compare .a6-field { width: min(100%, 340px); align-self: center; text-align: center; }
 .track-details-dialog .track-details-summary h2 { margin-bottom: 14px; font-size: 23px; }
 .track-details-dialog .track-details-navigation { margin-bottom: 10px; }
-.track-details-dialog .track-details-navigation button { width: 34px; height: 34px; border-radius: 50%; }
+.track-details-dialog .track-details-navigation button {
+  display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 34px; height: 34px;
+  padding: 0; line-height: 0; border-radius: 50%;
+}
+.track-details-dialog .track-details-navigation button > svg { display: block; flex: 0 0 auto; margin: 0; }
 .track-details-dialog .track-details-playback { margin: 14px 0; }
 .track-details-dialog .track-details-toolbar { padding-bottom: 5px; }
 .track-details-dialog .track-details-actions .button { padding-inline: 13px; white-space: nowrap; }
-.track-details-dialog .track-add-version { justify-self: center; }
+.track-details-dialog .track-add-version { width: 100%; justify-self: stretch; }
 .track-details-footer-spacer { width: 0; }
 
 .modal-backdrop .track-details-dialog {
