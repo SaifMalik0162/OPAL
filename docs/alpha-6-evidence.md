@@ -103,3 +103,9 @@ Removed automatic intro advancement. Continue triggers a short emblem expansion 
 The old two-version onboarding mockup is now a silent interactive Compare console with version cards, A/B selection, shared animated playhead, transport, looping, loudness-mode illustration and moment marking. It never plays or generates audio or edits the library.
 
 All 71 JavaScript tests and the native debug build passed. Native QA verified the intro remains until Continue, the transition arrives at the welcome card, and the updated A/B preview renders in the second card. Complete reduced-motion and desktop size/performance matrices remain pending. Nothing was published.
+
+### Reference-led carousel arrival
+
+Replaced the permanent emblem/orbit composition with a five-sleeve OPAL carousel, small brand signature, restrained sans-serif heading and one primary CTA. The emblem is now a 1.9-second opening gesture that rotates and expands away before revealing the welcome. This animation advances only to the arrival screen; welcome/release cards still require user action. Reduced motion omits the opening gesture. Existing first-run/update/replay eligibility remains unchanged.
+
+71 JavaScript tests passed and the native debug bundle built successfully. Native inspection confirmed the emblem had disappeared and the five-sleeve arrival was visible with its CTA. A final CSS correction strengthened the sans-serif heading selector and gave sleeve frames a solid base; that correction built but was not independently recaptured. Full reduced-motion and size/performance matrices remain pending. No publication occurred.
