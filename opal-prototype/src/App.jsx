@@ -4225,12 +4225,12 @@ function ProfilePopover({ developmentBadgeVisible, onToggleDevelopmentBadge, nat
         <button type="button" onClick={onRevealFolder} disabled={!nativeAvailable} title={nativeAvailable ? "Reveal the OPAL library folder" : nativeHint}><FolderOpen size={15} />Reveal library folder</button>
         <button type="button" onClick={onExportBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Export a complete OPAL backup" : nativeHint}><Export size={15} />Export library backup</button>
         <button type="button" onClick={onRestoreBackup} disabled={!nativeAvailable} title={nativeAvailable ? "Restore a complete OPAL backup" : nativeHint}><ArrowSquareOut size={15} />Restore backup</button>
-        <button type="button" onClick={onReplayWelcome}><Play size={15} />Replay welcome</button>
       </div>
       </details>
-      {(onPreviewWhatsNew || onPreviewUpdateBanner || onToggleDevelopmentBadge) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
+      {(onReplayWelcome || onPreviewWhatsNew || onPreviewUpdateBanner || onToggleDevelopmentBadge) && <details className="settings-release-details"><summary>{IS_DEVELOPMENT_BUILD ? "Release previews" : "What’s new"}<CaretDown size={11} /></summary><div className="popover-actions">
         {onToggleDevelopmentBadge && <button type="button" role="switch" aria-checked={developmentBadgeVisible} onClick={onToggleDevelopmentBadge}><span className="settings-badge-indicator" aria-hidden="true">{developmentBadgeVisible && <Check size={11} />}</span>Show development badge</button>}
         {onPreviewWhatsNew && <button type="button" onClick={onPreviewWhatsNew}><Sparkle size={15} />{IS_DEVELOPMENT_BUILD ? `Preview ${WHATS_NEW_RELEASE.label} card` : `What’s new in ${WHATS_NEW_RELEASE.label}`}</button>}
+        {onReplayWelcome && <button type="button" onClick={onReplayWelcome}><Play size={15} />Replay welcome</button>}
         {onPreviewUpdateBanner && <button type="button" onClick={onPreviewUpdateBanner}><CloudCheck size={15} />Preview update banner</button>}
       </div></details>}
       {importProgress?.status === "processing" && <div className="profile-import-status"><CircleNotch size={14} className="spin" />Importing {importProgress.current ?? 0}/{importProgress.total ?? 0}</div>}
