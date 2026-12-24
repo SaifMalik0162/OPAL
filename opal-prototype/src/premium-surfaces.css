@@ -69,3 +69,46 @@
 :root[data-appearance-theme] .carousel-notes-status.is-saving { color: var(--muted); }
 :root[data-appearance-theme] .carousel-notes-status.is-error { color: var(--danger-text); }
 :root[data-appearance-theme] .carousel-notes-moments li { color: var(--ivory); }
+
+/* Shared glass finish for the two first-project entry points. */
+.empty-library-actions .button,
+.sleeve-empty-action .sleeve-empty-cta {
+  position: relative;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent-gloss) 75%, var(--accent));
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 18% 0%, var(--accent-gloss), transparent 65%), linear-gradient(135deg, var(--accent-gloss), var(--accent) 65%, color-mix(in srgb, var(--accent) 80%, var(--surface-deep)));
+  color: var(--accent-foreground);
+  font-weight: 550;
+  box-shadow: inset 0 1px 0 var(--accent-gloss), inset 0 -1px 0 color-mix(in srgb, var(--accent-foreground) 15%, transparent), 0 7px 22px color-mix(in srgb, var(--surface-inset-ink) 20%, transparent), 0 0 18px var(--accent-wash);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.empty-library-actions .button { gap: 18px; padding: 8px 9px 8px 20px; min-height: 46px; }
+.empty-library-actions .button svg,
+.sleeve-empty-action .sleeve-empty-cta svg {
+  box-sizing: content-box;
+  flex-shrink: 0;
+  padding: 6px;
+  border-radius: 50%;
+  color: var(--accent-gloss);
+  background: var(--accent-foreground);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-gloss) 20%, transparent);
+  opacity: 1;
+}
+.sleeve-empty-action .sleeve-empty-cta { gap: 12px; padding: 4px 5px 4px 14px; }
+.sleeve-empty-action .sleeve-empty-cta svg { width: 11px; height: 11px; padding: 4px; }
+.empty-library-actions .button:hover,
+.sleeve-empty-action:not(:disabled):is(:hover, :focus-visible) .sleeve-empty-cta {
+  background: radial-gradient(ellipse at 18% 0%, var(--accent-gloss), transparent 65%), linear-gradient(135deg, var(--accent-gloss), var(--accent) 65%, color-mix(in srgb, var(--accent) 80%, var(--surface-deep)));
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--accent-gloss), 0 9px 25px color-mix(in srgb, var(--surface-inset-ink) 22%, transparent), 0 0 22px var(--accent-wash);
+}
+.empty-library-actions .button:active,
+.sleeve-empty-action:active .sleeve-empty-cta { transform: translateY(0); filter: brightness(.98); }
+.empty-library-actions .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.empty-library-actions .button:hover svg { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .empty-library-actions .button, .sleeve-empty-action .sleeve-empty-cta { transition: none; transform: none; }
+  .empty-library-actions .button:hover, .sleeve-empty-action:not(:disabled):is(:hover, :focus-visible) .sleeve-empty-cta { transform: none; }
+}
