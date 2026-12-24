@@ -258,3 +258,82 @@
 @media(max-width:760px){.cinematic-welcome .opal-arrival-carousel{aspect-ratio:1.76;--sleeve-width:44cqw;--near-offset:19cqw;--far-offset:32cqw;}}
 @media(max-width:520px){.cinematic-welcome .opal-arrival-carousel{aspect-ratio:1.48;--sleeve-width:52cqw;--near-offset:21cqw;--far-offset:35cqw;}}
 @media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-carousel{width:min(100%,520px);margin-bottom:20px;}}
+
+/* A stronger editorial voice; carousel geometry remains identical to the library. */
+.cinematic-welcome .opal-arrival-brand {font-weight:600;letter-spacing:.24em;}
+.cinematic-welcome .opal-arrival-copy h2 {font-family:Inter,"SF Pro Display",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:600;font-size:clamp(32px,4vw,48px);letter-spacing:-.05em;line-height:1.12;}
+.cinematic-welcome .opal-arrival-copy p {font-weight:450;letter-spacing:.005em;color:#c7d3e8;}
+.cinematic-welcome .opal-arrival-meta strong {font-family:Inter,"SF Pro Display",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:600;letter-spacing:-.025em;line-height:1.22;}
+.cinematic-welcome .opal-arrival-meta small {color:#d8e2f3c9;font-weight:450;letter-spacing:.015em;}
+.cinematic-welcome .opal-arrival-continue {font-weight:600;font-size:13px;}
+.cinematic-welcome .opal-arrival-card {background:linear-gradient(160deg,#6a7da0,#495d80 70%,#455576);}
+.cinematic-welcome .opal-arrival-card[data-offset="0"] {background:radial-gradient(ellipse at 0 0,#eff7ff2b,transparent 65%),linear-gradient(170deg,#7588b0,#566b97 78%,#52648d);}
+.cinematic-welcome .opal-arrival-card[data-offset="-1"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="1"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.94) saturate(.95);}
+.cinematic-welcome .opal-arrival-card[data-offset="-2"] :is(.opal-arrival-art,.opal-arrival-meta),.cinematic-welcome .opal-arrival-card[data-offset="2"] :is(.opal-arrival-art,.opal-arrival-meta) {filter:brightness(.86) saturate(.9);}
+
+/* Broad color currents, like the player: only transforms move, not the content. */
+:root .onboarding-ambient.opal-cinematic-atmosphere {background:radial-gradient(ellipse at 50% 18%,#283958,transparent 74%),#0c1427;}
+:root .onboarding-ambient.opal-cinematic-atmosphere::after {background:radial-gradient(ellipse at 50% 42%,#0b142733 15%,#080e208c 88%),linear-gradient(180deg,#0a13251a,#0b12274d);}
+.opal-cinematic-atmosphere .opal-aurora {width:92vw;height:82vh;border-radius:46%;filter:blur(64px);will-change:auto;animation:none;}
+.opal-cinematic-atmosphere .aurora-one {left:-18vw;top:-24vh;opacity:.52;background:radial-gradient(ellipse at 42% 45%,#768fd0b3,#607bc17a 35%,#6c6abc47 58%,transparent 76%);transform:translate3d(-8vw,4vh,0) rotate(-16deg) scale(1.08,.96);}
+.opal-cinematic-atmosphere .aurora-two {right:-20vw;bottom:-28vh;opacity:.48;background:radial-gradient(ellipse at 50% 50%,#a18bd4a6,#8578bc70 39%,#637eb345 60%,transparent 76%);transform:translate3d(12vw,-7vh,0) rotate(18deg) scale(1.12,.92);}
+.opal-cinematic-atmosphere .aurora-three {left:12vw;top:29vh;width:74vw;height:56vh;opacity:.28;background:radial-gradient(ellipse,#86bdd478,#8293db54 42%,transparent 72%);transform:translate3d(0,-8vh,0) rotate(-18deg);}
+@media(prefers-reduced-motion:no-preference){
+  .opal-cinematic-atmosphere .opal-aurora {will-change:transform;}
+  .opal-cinematic-atmosphere .aurora-one {animation:opal-welcome-current-blue 14s cubic-bezier(.42,.18,.58,.82) infinite;}
+  .opal-cinematic-atmosphere .aurora-two {animation:opal-welcome-current-lavender 19s cubic-bezier(.42,.18,.58,.82) infinite;}
+  .opal-cinematic-atmosphere .aurora-three {animation:opal-welcome-current-pearl 23s cubic-bezier(.42,.18,.58,.82) infinite;}
+}
+@keyframes opal-welcome-current-blue {
+  0%,100% {transform:translate3d(-8vw,4vh,0) rotate(-16deg) scale(1.08,.96);}
+  25% {transform:translate3d(6vw,18vh,0) rotate(-3deg) scale(1.18,1.08);}
+  50% {transform:translate3d(30vw,7vh,0) rotate(16deg) scale(1.07,1.16);}
+  75% {transform:translate3d(10vw,-8vh,0) rotate(3deg) scale(1.2,.96);}
+}
+@keyframes opal-welcome-current-lavender {
+  0%,100% {transform:translate3d(12vw,-7vh,0) rotate(18deg) scale(1.12,.92);}
+  25% {transform:translate3d(-6vw,-20vh,0) rotate(4deg) scale(1.22,1.08);}
+  50% {transform:translate3d(-29vw,-2vh,0) rotate(-15deg) scale(1.1,1.14);}
+  75% {transform:translate3d(-4vw,12vh,0) rotate(-3deg) scale(1.24,.96);}
+}
+@keyframes opal-welcome-current-pearl {
+  0%,100% {transform:translate3d(0,-8vh,0) rotate(-18deg) scale(1.05,.9);}
+  25% {transform:translate3d(17vw,4vh,0) rotate(-3deg) scale(1.12,1.05);}
+  50% {transform:translate3d(-2vw,16vh,0) rotate(14deg) scale(1.18,.95);}
+  75% {transform:translate3d(-15vw,2vh,0) rotate(2deg) scale(1.08,1.1);}
+}
+@media(prefers-reduced-motion:reduce){.opal-cinematic-atmosphere .opal-aurora{animation:none!important;will-change:auto;}}
+@media(max-width:520px){.cinematic-welcome .opal-arrival-copy h2{font-size:32px;}.opal-cinematic-atmosphere .opal-aurora{filter:blur(42px);}}
+@media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-copy h2{font-size:36px;}}
+
+/* More legible color movement: broad Listen-style ribbons with a light soft edge. */
+.opal-cinematic-atmosphere .opal-aurora {filter:blur(24px);}
+.opal-cinematic-atmosphere .aurora-one {opacity:.62;}
+.opal-cinematic-atmosphere .aurora-two {opacity:.6;}
+.opal-cinematic-atmosphere .aurora-three {opacity:.36;}
+.opal-cinematic-atmosphere .opal-welcome-ribbon {position:absolute;inset:-22%;transform-origin:center;filter:blur(12px);pointer-events:none;}
+.opal-cinematic-atmosphere .welcome-ribbon-near {background:radial-gradient(ellipse 42% 20% at 24% 63%,#6a93e17d,transparent 100%),radial-gradient(ellipse 29% 25% at 74% 31%,#b49ad67d,transparent 100%);transform:translate3d(-12%,-9%,0) rotate(-25deg) scale(1.08);}
+.opal-cinematic-atmosphere .welcome-ribbon-far {background:radial-gradient(ellipse 43% 24% at 60% 54%,#9e8bda80,transparent 100%),radial-gradient(ellipse 31% 17% at 28% 30%,#82bdcf52,transparent 100%);transform:translate3d(13%,8%,0) rotate(22deg) scale(1.15);}
+:root .onboarding-ambient.opal-cinematic-atmosphere::after {background:radial-gradient(ellipse at 50% 48%,#0b14272b 12%,#080e2070 92%),linear-gradient(180deg,#0a132510,#0b12272b);}
+@media(prefers-reduced-motion:no-preference){
+  .opal-cinematic-atmosphere .opal-welcome-ribbon {will-change:transform;}
+  .opal-cinematic-atmosphere .welcome-ribbon-near {animation:opal-welcome-ribbon-near 12s cubic-bezier(.45,0,.55,1) infinite alternate;}
+  .opal-cinematic-atmosphere .welcome-ribbon-far {animation:opal-welcome-ribbon-far 16s -5s cubic-bezier(.45,0,.55,1) infinite alternate;}
+}
+@keyframes opal-welcome-ribbon-near {0%{transform:translate3d(-12%,-9%,0) rotate(-25deg) scale(1.08);}50%{transform:translate3d(12%,-4%,0) rotate(4deg) scale(1.24);}100%{transform:translate3d(-4%,14%,0) rotate(30deg) scale(1.12);}}
+@keyframes opal-welcome-ribbon-far {0%{transform:translate3d(13%,8%,0) rotate(22deg) scale(1.15);}45%{transform:translate3d(-12%,5%,0) rotate(-9deg) scale(1.3);}100%{transform:translate3d(4%,-15%,0) rotate(-32deg) scale(1.08);}}
+
+/* Separate brand, visual, message and action into four deliberate vertical beats. */
+.cinematic-welcome .opal-arrival-brand {margin-bottom:clamp(28px,4.5vh,48px);}
+.cinematic-welcome .opal-arrival-carousel {width:min(100%,700px,max(320px,calc((100dvh - 430px)*2.07)));margin-bottom:clamp(36px,6.5vh,72px);}
+.cinematic-welcome .opal-arrival-copy h2 {margin-bottom:16px;}
+.cinematic-welcome .opal-arrival-continue {margin-top:clamp(28px,4.5vh,48px);}
+@media(max-width:520px){.cinematic-welcome .opal-arrival-carousel{margin-bottom:36px;}.cinematic-welcome .opal-arrival-brand{margin-bottom:30px;}}
+@media(max-height:620px) and (min-width:761px){.cinematic-welcome .opal-arrival-brand{margin-bottom:22px;}.cinematic-welcome .opal-arrival-carousel{margin-bottom:30px;}.cinematic-welcome .opal-arrival-continue{margin-top:24px;}}
+
+/* Let the cards dissolve away before the shell settles into place. */
+:root .modal-backdrop .cinematic-welcome.is-exiting {animation:none;opacity:0;transform:translateY(-12px) scale(.985);transition:opacity .32s ease,transform .34s cubic-bezier(.4,0,.6,1);pointer-events:none;}
+.onboarding-ambient.opal-cinematic-atmosphere {transition:opacity .34s ease;}
+.onboarding-ambient.opal-cinematic-atmosphere[data-leaving=true] {opacity:0;}
+.modal-backdrop:has(.cinematic-welcome.is-exiting) {background-color:transparent;transition:background-color .34s ease;}
+@media(prefers-reduced-motion:reduce){.opal-cinematic-atmosphere .opal-welcome-ribbon{animation:none!important;will-change:auto;}.onboarding-ambient.opal-cinematic-atmosphere,:root .modal-backdrop .cinematic-welcome.is-exiting{transition:none;}}

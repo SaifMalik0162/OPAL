@@ -20,6 +20,7 @@ import packageMetadata from "../package.json";
 import { readProjectPreference, writeProjectPreference, sortProjectGroups } from "./project-preferences.js";
 import { Onboarding } from "./Onboarding.jsx";
 import { CinematicWelcome } from "./CinematicWelcome.jsx";
+import { useWelcomeArrival } from "./useWelcomeArrival.js";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
 import { NoticeBanner } from "./NoticeBanner.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
@@ -378,6 +379,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [whatsNewPreview, setWhatsNewPreview] = useState(false);
   const showWhatsNew = whatsNewOpen && !loading && !recoveryMode && !compatibilityMode;
+  const welcomeArrival=useWelcomeArrival(showWelcome || showWhatsNew);
 
   useEffect(() => {
     if (IS_DEVELOPMENT_BUILD || !isTauri() || APP_VERSION !== WHATS_NEW_RELEASE.version || loading || recoveryMode || compatibilityMode || showWelcome) return;
@@ -2646,7 +2648,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     ? filteredProjects.find((project) => project.id === libraryDropTarget.projectId)
     : null;
 
-  return <div className={`opal-app${visibleAppearance.themeId === "custom" && visibleBackgroundUrl ? " has-custom-background" : ""}`} data-overlay-background data-view={activeView} data-library-layout={libraryShowing ? libraryLayout : undefined} data-listen-transition={listenUiState.listen.transition}>
+  return <div className={`opal-app${visibleAppearance.themeId === "custom" && visibleBackgroundUrl ? " has-custom-background" : ""}`} data-overlay-background data-welcome-arrival={welcomeArrival} data-view={activeView} data-library-layout={libraryShowing ? libraryLayout : undefined} data-listen-transition={listenUiState.listen.transition}>
     <div className={`ambient-field${visibleAppearance.themeId === "custom" && visibleBackgroundUrl ? " has-custom-image" : ""}`} aria-hidden="true">
       {visibleAppearance.themeId === "custom" && visibleBackgroundUrl && <img className="appearance-background-image" src={visibleBackgroundUrl} alt="" />}
     </div>
