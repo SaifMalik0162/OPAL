@@ -83,3 +83,7 @@ The earlier independent-clock/rate-correction notes are superseded. Automated ve
 ### Carousel Notes appearance
 
 The sleeve Notes surface, wash, editor, scope selector, focus outline, headings, moment text, status and footer now use appearance tokens instead of fixed purple colors. Frontend and macOS QA debug builds passed. The rebuilt app reopened and the Notes panel opened with its project context and autosave controls. A full cross-theme visual check was not completed; the attempted theme preview was interrupted by a live UI state change. No notes were edited and nothing was published.
+
+### Opaque panel base
+
+The shared gradient's translucent layers omitted the solid base previously supplied by header panels. Added the theme's opaque canvas beneath the gradient for menus, new dialogs and carousel Notes. The macOS debug build passed and native Settings was visually verified over bright artwork: the artwork no longer shows through while the gradient remains visible.
