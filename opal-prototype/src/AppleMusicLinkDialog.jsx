@@ -240,7 +240,7 @@ export function AppleMusicLinkDialog({ project, onClose, onAdded }) {
     ? Boolean(collectionResults.length && collectionHasMore)
     : Boolean(searchResults.length && searchHasMore);
 
-  return <DialogFrame titleId="apple-music-link-title" onClose={onClose} className="info-dialog provider-dialog apple-music-dialog">
+  return <DialogFrame titleId="apple-music-link-title" onClose={onClose} className="info-dialog provider-dialog apple-music-dialog library-entry-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close Apple Music dialog"><X size={18} /></button>
     <span className="eyebrow"><AppleMusicIcon size={14} /> Apple Music</span>
     <h2 id="apple-music-link-title">Add Apple Music tracks</h2>

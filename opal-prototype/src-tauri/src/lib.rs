@@ -162,6 +162,7 @@ struct SpotifyTrackInput {
     track_id: String,
     canonical_url: String,
     title: String,
+    artist: Option<String>,
 }
 
 #[cfg(target_os = "macos")]
@@ -3147,6 +3148,7 @@ fn validate_spotify_track(input: &SpotifyTrackInput) -> Result<(), String> {
     if input.title.trim().is_empty() || input.title.trim().len() > 160 {
         return Err("Enter a short title for this Spotify link.".to_string());
     }
+    if input.artist.as_ref().is_some_and(|a| a.chars().count() > 200) { return Err("Keep the artist name within 200 characters.".into()); }
     Ok(())
 }
 
@@ -3176,8 +3178,8 @@ fn add_spotify_link_track(app: tauri::AppHandle, input: SpotifyTrackInput) -> Re
     ).map_err(|error| format!("Could not choose a Spotify track position: {error}"))?;
     let transaction = connection.transaction().map_err(|error| format!("Could not begin Spotify track import: {error}"))?;
     transaction.execute(
-        "INSERT INTO track_groups (id, project_id, title, position, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![group_id, input.project_id, input.title.trim(), group_position, timestamp],
+        "INSERT INTO track_groups (id, project_id, title, position, created_at, artist) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![group_id, input.project_id, input.title.trim(), group_position, timestamp, input.artist.as_deref().unwrap_or_default().trim()],
     ).map_err(|error| format!("Could not create the Spotify track group: {error}"))?;
     transaction.execute(
         "INSERT INTO tracks (id, project_id, group_id, title, position, version_name, version_position, is_current, duration_ms, format, managed_file_ref, source_hash, created_at, source_kind, provider_track_id, provider_url)
@@ -3234,7 +3236,9 @@ fn create_project(
     app: tauri::AppHandle,
     title: String,
     description: Option<String>,
+    artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    if artist.as_ref().is_some_and(|a| a.chars().count() > 200) { return Err("Keep the artist name within 200 characters.".into()); }
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let title = title.trim().to_string();
@@ -3246,8 +3250,8 @@ fn create_project(
     let connection = open_database(&roots.db_path)?;
     connection
     .execute(
-      "INSERT INTO projects (id, title, description, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-      params![id, title, description.unwrap_or_default(), timestamp],
+      "INSERT INTO projects (id, title, description, created_at, updated_at, artist) VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
+      params![id, title, description.unwrap_or_default(), timestamp, artist.unwrap_or_default().trim()],
     )
     .map_err(|error| format!("Could not create project: {error}"))?;
     load_project(&connection, &roots, &id)
@@ -6141,6 +6145,7 @@ mod tests {
             track_id: "1234567890abcdefghijklm".into(),
             canonical_url: "https://open.spotify.com/track/1234567890abcdefghijklm".into(),
             title: "Example song".into(),
+            artist: None,
         };
         assert!(validate_spotify_track(&spotify).is_ok());
         let invalid_spotify = SpotifyTrackInput {

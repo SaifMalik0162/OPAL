@@ -49,3 +49,11 @@ The PCM loudness test also checks integrated loudness and true peak against FFmp
 Native QA used synthetic local WAV files on Apple silicon. The exported Markdown summary reflected two visited items, one resolved and one left open. The rebuilt app reopened the saved Review summary. System audio capture was unavailable in the test environment, so playhead and control behavior do not establish audible quality. No physical Windows or Intel runtime testing was performed.
 
 For a full release gate, record the OS, hardware, audio format, measured timing and memory, screenshots, and installed-app results for each platform. A debug app build and automated tests do not establish signed distribution readiness.
+
+## Creation and import consistency pass
+
+All library create controls use the same project editor, with Name, optional Artist, and optional Description. Create and Edit project share the rounded metadata surface, inline optional captions, bounded description, busy state and inline save errors. The artist is saved at creation and falls back through existing track presentation without copying project credits into individual version records. Track overrides remain in Edit track. The Spotify link form now labels the track Name correctly and accepts an optional artist override; Apple Music retains its catalog artist.
+
+Add tracks, audio import/version progress and provider dialogs share rounded surfaces, circular close controls, pill actions and consistent field treatment. The Add tracks source picker has no artist caption or project selector. The project header reads artist first, followed by count and duration, with compact separators and no year.
+
+Validation for this pass: metadata check, frontend build, 68 JavaScript tests and 57 Rust tests passed. The final macOS QA debug bundle built successfully. Native visual inspection confirmed inline optional labels, the artist-first project summary with corrected spacing, and the simplified source picker. Provider network imports, Windows runtime, and a complete theme/size matrix were not exercised in this pass. Nothing was published.

@@ -1748,14 +1748,13 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     seekPlayback(event);
   }
 
-  async function createProject(title, description) {
+  async function createProject(title, description, artist) {
     if (!isTauri()) {
-      setError("Open the native OPAL app to edit the local library.");
-      return;
+      throw new Error("Open the native OPAL app to edit the local library.");
     }
-    if (!(await flushNoteSave())) return;
+    if (!(await flushNoteSave())) throw new Error("Save your notes before creating a project.");
     try {
-      const created = hydrateProject(await invoke("createProject", { title, description }));
+      const created = hydrateProject(await invoke("createProject", { title, description, artist }));
       await reloadProjects(created.id);
       setSelectedId(created.id);
       setNoteTargetId(null);
@@ -1764,7 +1763,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       setCreateOpen(false);
       setError("");
     } catch (createError) {
-      setError(String(createError));
+      throw createError;
     }
   }
 
@@ -3568,8 +3567,7 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
         <header className="project-header">
           <div className="project-heading-copy">
             <h1>{project.title}</h1>
-            <p>{groups.length} {groups.length === 1 ? "track" : "tracks"} <span>·</span> {project.duration}</p>
-            {project.artist?.trim() && <p className="project-artist-credit">{project.artist}</p>}
+            <p className="project-summary-line">{project.artist?.trim() && <><span className="project-summary-artist">{project.artist.trim()}</span><span aria-hidden="true">·</span></>}<span>{groups.length} {groups.length === 1 ? "track" : "tracks"}</span><span aria-hidden="true">·</span><span>{project.duration}</span></p>
           </div>
           <div className="heading-actions">
             <button className="button button-primary project-play-button" type="button" onClick={onPlay} disabled={!groups.length}><Play size={16} weight="fill" />Play</button>
@@ -4492,31 +4490,7 @@ function QueuePopover({ project, currentIndex, onSelect, onClose }) {
 }
 
 function CreateProjectPrompt({ onClose, onCreate }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  return (
-    <DialogFrame titleId="create-title" onClose={onClose} className="new-project-dialog">
-      <button className="modal-close" type="button" onClick={onClose} aria-label="Close create project prompt">
-        <X size={18} />
-      </button>
-      <h2 id="create-title">New project</h2>
-      <form onSubmit={(event) => { event.preventDefault(); onCreate(title, description); }}>
-        <div className="modal-field">
-          <label htmlFor="project-title">Title</label>
-          <input id="project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Project title" required />
-        </div>
-        <div className="modal-field">
-          <label htmlFor="project-description">Description <span>Optional</span></label>
-          <textarea id="project-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Description" />
-        </div>
-        <div className="new-project-footer">
-          <button className="button button-primary modal-cta" type="submit">
-            <span>Create</span><ArrowUpRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      </form>
-    </DialogFrame>
-  );
+  return <MetadataEditor kind="project" mode="create" title="" context="Your library" onClose={onClose} onSave={(title,artist,description)=>onCreate(title,description,artist)}/>;
 }
 
 function ProjectEditorPrompt({project,onClose,onSave}) {
@@ -4524,7 +4498,7 @@ function ProjectEditorPrompt({project,onClose,onSave}) {
 }
 
 function AddTracksPrompt({ project, onClose, onChooseFiles, onAppleMusic }) {
-  return <DialogFrame titleId="add-tracks-title" onClose={onClose} className="info-dialog provider-dialog add-tracks-dialog">
+  return <DialogFrame titleId="add-tracks-title" onClose={onClose} className="info-dialog provider-dialog add-tracks-dialog library-entry-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close add tracks"><X size={18} /></button>
     <span className="eyebrow">{project.title}</span>
     <h2 id="add-tracks-title">Add tracks</h2>
@@ -4544,11 +4518,11 @@ function ImportPrompt({ project, groupTitle, progress, duplicatePaths, onClose, 
   const importedCount = results.filter((result) => result.status === "imported").length;
   const compactAddMore = importedCount > 0 && progress?.status !== "processing";
 
-  return <DialogFrame titleId="import-title" onClose={onClose} dismissOnBackdrop={false}>
+  return <DialogFrame titleId="import-title" onClose={onClose} dismissOnBackdrop={false} className="library-entry-dialog audio-import-dialog">
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close import prompt"><X size={18} /></button>
-    <span className="eyebrow">{groupTitle ? "Add a version" : "New tracks"}</span>
+    <span className="eyebrow">{groupTitle ? "Add a version" : project.title}</span>
     <h2 id="import-title">{groupTitle ? "Add version to " + groupTitle : "Import audio"}</h2>
-    <p>{groupTitle ? "This bounce will stay with the track and keep its own notes." : "Files are copied into OPAL storage. Originals stay untouched."}</p>
+    <p>{groupTitle ? "This version stays with the track and keeps its own notes." : "Files are copied into OPAL storage. Originals stay untouched."}</p>
     {compactAddMore ? <div className="import-complete-action">
       <div className="import-complete-copy"><Check size={17} weight="bold" /><span><strong>{importedCount === 1 ? "Track added" : importedCount + " tracks added"}</strong><small>Ready in {project.title}</small></span></div>
       <button className="import-add-more" type="button" onClick={onChooseFiles}><Plus size={15} />Add more</button>
