@@ -9,9 +9,8 @@ export const WHATS_NEW_RELEASE = {
 };
 const highlights = [
   {Icon:ArrowsLeftRight,title:"Compare versions",detail:"Switch between local mixes, loop a passage, and match track loudness."},
-  {Icon:FileAudio,title:"Bounce Inbox",detail:"Review file destinations and version details before importing."},
-  {Icon:Headphones,title:"Focused Review",detail:"Work through open decisions and keep a local review summary."},
-  {Icon:Sparkle,title:"Library improvements",detail:"Preserve version history and recover interrupted imports."},
+  {Icon:Headphones,title:"Focused Review",detail:"Review open moments directly inside Notes & Moments."},
+  {Icon:Sparkle,title:"Library improvements",detail:"Clearer track details and simpler local imports."},
 ];
 function ReleasePreview() {
   return <div className="whats-new-art-panel" aria-hidden="true"><div className="whats-new-profile-preview">

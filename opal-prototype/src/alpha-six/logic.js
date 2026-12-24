@@ -7,17 +7,6 @@ export function gains(a, b) {
   const target = Math.min(a.lufs, b.lufs, a.lufs - 1 - a.peak, b.lufs - 1 - b.peak);
   return [target - a.lufs, target - b.lufs];
 }
-export function normalizeTitle(value) {
-  return String(value || "").normalize("NFKC").toLocaleLowerCase().replace(/\.[a-z0-9]+$/i, "")
-    .replace(/[\s_-]+(?:mix|bounce|version|ver|v)[\s_-]*\d+$/i, "")
-    .replace(/[\s_-]+/g, " ").trim();
-}
-export function suggestGroup(row, groups, origin) {
-  if (origin && groups.some(g => g.id === origin)) return origin;
-  const title = normalizeTitle(row.name);
-  const matches = groups.filter(g => normalizeTitle(g.title) === title);
-  return matches.length === 1 ? matches[0].id : matches.length > 1 ? "" : "new";
-}
 export function time(ms) {
   const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");

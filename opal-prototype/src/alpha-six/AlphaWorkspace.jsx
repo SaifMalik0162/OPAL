@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { listen } from "@tauri-apps/api/event";
 import { ArrowLeft, ArrowsLeftRight, Check, Headphones, Pause, Play, Repeat, Waveform, X } from "@phosphor-icons/react";
 import { DialogFrame } from "../DialogFrame.jsx";
 import { useWaveform } from "../player/useWaveform.js";
 import { WaveformLayer } from "../player/WaveformLayer.jsx";
-import { clamp, gains, normalizeTitle, overlap, suggestGroup, summary, time } from "./logic.js";
+import { clamp, gains, overlap, summary, time } from "./logic.js";
 import "./alpha-six.css";
 
 const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
@@ -50,7 +49,6 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
   const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
   const [analyzing, setAnalyzing] = useState(false), [loaded, setLoaded] = useState("");
-  const [editingNote,setEditingNote]=useState("");
   const audio = useRef([null, null]), chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null);
   const state = useRef({side, playing, offset, loop, start, end}); state.current = {side, playing, offset, loop, start, end};
   const bounds = overlap(a?.durationMs || 0, b?.durationMs || 0, offset);
@@ -71,51 +69,39 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     });
     chain.current = {ctx, nodes}; return chain.current;
   }
+  function applyGains(next) {
+    if (!chain.current) return;
+    const {ctx, nodes} = chain.current;
+    nodes.forEach((node, i) => {
+      const target = i === next ? (match && currentGains ? Math.pow(10, currentGains[i] / 20) : 1) : 0;
+      node.gain.gain.cancelScheduledValues(ctx.currentTime);
+      node.gain.gain.setValueAtTime(node.gain.gain.value, ctx.currentTime);
+      node.gain.gain.linearRampToValueAtTime(target, ctx.currentTime + .012);
+    });
+  }
   async function playSide(next, target, shouldPlay) {
     const token = ++generation.current;
-    const previous=audio.current[state.current.side];
-    if (shouldPlay && previous && !previous.paused && chain.current) {
-      const {ctx,nodes}=chain.current;
-      nodes.forEach(n=>{n.gain.gain.cancelScheduledValues(ctx.currentTime);n.gain.gain.setTargetAtTime(0,ctx.currentTime,0.003);});
-      await new Promise(resolve=>setTimeout(resolve,12));
-      if(token!==generation.current) return;
-    }
-    audio.current.forEach(el => el?.pause());
-    setError("");
-    const el = audio.current[next];
-    if (!el || !valid) { setPlaying(false); return; }
+    if (!valid || !audio.current.every(Boolean)) return;
     const x = clamp(target, bounds.start, bounds.end);
-    pos.current = x; setPosition(x); setSide(next); state.current.side = next;
+    setError("");
     try {
-      if (shouldPlay) {
-        const {ctx, nodes} = ensureChain();
-        await ctx.resume();
-        if (token !== generation.current) return;
-        nodes.forEach((n, i) => {
-          const g = match && currentGains ? Math.pow(10, currentGains[i] / 20) : 1;
-          n.gain.gain.setValueAtTime(i === next ? 0 : 0, ctx.currentTime);
-          if (i === next) n.gain.gain.linearRampToValueAtTime(g, ctx.currentTime + 0.008);
-        });
-      }
-      const seconds = (x + (next ? offset : 0)) / 1000;
-      if (el.readyState < 1) await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => { clean(); reject(new Error("Audio preparation timed out. Try again.")); }, 15000);
-        const clean = () => {clearTimeout(timeout); el.removeEventListener("loadedmetadata", done); el.removeEventListener("error", fail);};
-        const done = () => {clean(); resolve();}, fail = () => {clean(); reject(new Error("Could not load this version."));};
-        el.addEventListener("loadedmetadata", done); el.addEventListener("error", fail);
-      });
+      const {ctx} = ensureChain();
+      await ctx.resume();
       if (token !== generation.current) return;
-      el.currentTime = Math.max(0, seconds);
-      if (shouldPlay) {
-        await el.play();
-        if (token !== generation.current) {el.pause(); return;}
-      }
-      setPlaying(shouldPlay); state.current.playing = shouldPlay;
-    } catch (e) { if (token === generation.current) {setError(errorText(e)); setPlaying(false);} }
+      audio.current.forEach((el, i) => { el.currentTime = Math.max(0, (x + (i ? offset : 0)) / 1000); });
+      state.current.side = next; setSide(next); pos.current = x; setPosition(x);
+      applyGains(next);
+      if (shouldPlay) await Promise.all(audio.current.map(el => el.play()));
+      else audio.current.forEach(el => el.pause());
+      if (token !== generation.current) return;
+      state.current.playing = shouldPlay; setPlaying(shouldPlay);
+    } catch(e) {
+      if (token === generation.current) {halt();setError(errorText(e));}
+    }
   }
   useEffect(() => {
     let active = true;
-    halt(); setReady(false); setAnalysis(null); setNotes(["", ""]); setLoaded("");
+    halt(); chain.current?.ctx.close().catch(() => {}); chain.current = null; setReady(false); setAnalysis(null); setNotes(["", ""]); setLoaded("");
     if (!a || !b) return;
     const key = aid + ":" + bid;
     invoke("get_comparison", {projectId: project.id, aId: aid, bId: bid}).then(({settings, notes: n}) => {
@@ -132,14 +118,16 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     return () => {active = false; generation.current++;};
   }, [aid, bid, project.id]);
   useEffect(() => {
-    if (!match || !a || !b) {setAnalyzing(false); return;}
+    if (!a || !b) {setAnalyzing(false); return;}
     let active = true; setAnalyzing(true); setAnalysis(null);
+    const timeout = setTimeout(() => {if(active){active=false;setAnalyzing(false);setMatch(false);setError("Loudness measurement is taking longer than expected. You can keep comparing without matching.");}},45000);
     Promise.all([aid, bid].map(trackId => invoke("analyze_loudness", {projectId: project.id, trackId})))
       .then(v => {if (active) setAnalysis(v);})
       .catch(e => {if (active) {setError("Loudness unavailable · " + errorText(e)); setMatch(false);}})
-      .finally(() => {if (active) setAnalyzing(false);});
-    return () => {active = false;};
-  }, [match, aid, bid, project.id]);
+      .finally(() => {clearTimeout(timeout);if (active) setAnalyzing(false);});
+    return () => {active = false;clearTimeout(timeout);};
+  }, [aid, bid, project.id]);
+  useEffect(() => {applyGains(state.current.side);}, [match, analysis]);
   useEffect(() => {
     if (!ready || loaded !== aid + ":" + bid || !valid || (start == null) !== (end == null)) return;
     const handle = setTimeout(() => invoke("save_comparison", {projectId: project.id, aId: aid, bId: bid,
@@ -151,10 +139,13 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     const tick = () => {
       const s = state.current, el = audio.current[s.side];
       if (!el) return;
-      const x = Math.round(el.currentTime * 1000 - (s.side ? s.offset : 0));
+      const x = Math.round(audio.current[0].currentTime * 1000);
       pos.current = x; setPosition(x);
+      const idle = audio.current[1];
+      const expected = (x + s.offset) / 1000;
+      if (idle && !idle.seeking && Math.abs(idle.currentTime - expected) > .06) idle.currentTime = Math.max(0, expected);
       if (s.loop && s.start != null && s.end > s.start && x >= s.end) {
-        el.currentTime = (s.start + (s.side ? s.offset : 0)) / 1000;
+        audio.current.forEach((node,i) => {node.currentTime = (s.start + (i ? s.offset : 0)) / 1000;});
       } else if (x >= bounds.end || el.ended) {halt(); pos.current = bounds.end; setPosition(bounds.end); return;}
       timer.current = requestAnimationFrame(tick);
     };
@@ -166,7 +157,12 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     audio.current.forEach(el => el?.pause());
     chain.current?.ctx.close().catch(() => {}); chain.current = null;
   }, []);
-  function selectSide(i) {if (i !== side && ready) void playSide(i, pos.current, playing);}
+  function selectSide(i) {
+    if (i === state.current.side || !ready) return;
+    if (state.current.playing && chain.current) {
+      state.current.side = i; setSide(i); applyGains(i);
+    } else void playSide(i, pos.current, false);
+  }
   function toggle() {
     if (playing) halt();
     else void playSide(side, pos.current >= bounds.end ? bounds.start : pos.current, true);
@@ -196,15 +192,15 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   const active = side ? b : a;
   return <div className="a6-content">
     <div className="a6-top"><button className="a6-quiet" onClick={onBack}><ArrowLeft size={17}/> Back</button><span>{project.title}</span></div>
-    <div className="a6-heading"><div><span className="a6-kicker">Listening workspace</span><h2 id="a6-title">Compare</h2><p>{a.title}</p></div>
-      <button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button></div>
+    <div className="a6-heading"><div><span className="a6-kicker">Compare versions</span><h2 id="a6-title">{a.title}</h2></div>
+    </div>
     <div className="a6-pair">{[a,b].map((t,i) => <div key={i} className={"a6-version " + (side === i ? "selected" : "")}>
       <span className="a6-kicker">{i ? "B" : "A"} · {t.isCurrent ? "Current" : "Version"}</span>
       <select aria-label={"Version " + (i ? "B" : "A")} value={t.id} onChange={e => i ? setB(e.target.value) : setA(e.target.value)}>
         {candidates.filter(v => v.id !== (i ? aid : bid)).map(v => <option key={v.id} value={v.id}>{version(v)}</option>)}
       </select><small>{t.format} · {time(t.durationMs)}</small>{notes[i] && <p>{notes[i]}</p>}
-      <button className="a6-link" onClick={()=>setEditingNote(editingNote===t.id ? "" : t.id)}>{editingNote===t.id ? "Close note" : "Edit change note"}</button>
-      {editingNote===t.id && <VersionNoteEditor projectId={project.id} trackId={t.id} onSaved={n=>{setNotes(prev=>prev.map((v,j)=>j===i?n:v));setEditingNote("");}}/>}
+
+
     </div>)}</div>
     <section className="a6-surface">
       <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
@@ -217,7 +213,7 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
         <button onClick={() => setBoundary("end", pos.current)}>Set end</button>
         <button disabled={start == null || end == null} aria-pressed={loop} onClick={() => setLoop(!loop)}><Repeat size={16}/> Loop</button>
         {(start != null || end != null) && <button onClick={() => {setStart(null);setEnd(null);setLoop(false);}}>Clear</button>}
-        <button aria-pressed={match} onClick={() => {halt();setMatch(!match);}}>{analyzing ? "Analyzing…" : "Match loudness"}</button>
+        <button disabled={analyzing || !currentGains} aria-pressed={match} onClick={() => setMatch(!match)}>{analyzing ? "Measuring loudness…" : "Match loudness"}</button>
         <button aria-expanded={timing} onClick={() => setTiming(!timing)}>Timing</button></div>
       {timing && <label className="a6-field">B offset in milliseconds <input type="number" value={offset} onChange={e => changeOffset(e.target.value)}/><small>Positive values play B later in its file.</small></label>}
       {start != null && <div className="a6-tools"><label>Start <input type="number" min={bounds.start} max={bounds.end} value={start} onChange={e => setBoundary("start", +e.target.value)}/></label>
@@ -225,150 +221,9 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
       {match && currentGains && <small>Track gain · A {currentGains[0].toFixed(1)} dB · B {currentGains[1].toFixed(1)} dB</small>}
       {!valid && <p role="alert">No shared audio at this offset. Reset Timing or choose another version.</p>}
     </section>
-    <div className="a6-tools"><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button><small>A / B switch · Space play · L loop</small></div>
+    <div className="a6-tools a6-console-footer"><button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button><small>A / B switch · Space play · L loop</small></div>
     {error && <p className="a6-error" role="alert">{error}</p>}
     {[a,b].map((t,i) => <audio key={t.id} ref={el => {audio.current[i] = el;}} crossOrigin="anonymous" preload="auto" src={convertFileSrc(t.managedFilePath)}/>)}
-  </div>;
-}
-
-function Inbox({ projects, initialProjectId, originGroup, paths, recovering, onDone, onBack, onBusy }) {
-  const [pid, setPid] = useState(initialProjectId), [rows, setRows] = useState([]);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [finished, setFinished] = useState(false);
-  const [progress, setProgress] = useState(null), [stopping, setStopping] = useState(false);
-  const cancel = useRef(false);
-  const project = projects.find(p => p.id === pid);
-  const groups = useMemo(() => {
-    const seen = new Map();
-    for (const t of project?.tracks || []) {
-      const g=seen.get(group(t)) || {id:group(t),title:t.title,sourceTrackId:null};
-      if(t.isCurrent) g.sourceTrackId=t.id;
-      seen.set(g.id,g);
-    }
-    return [...seen.values()];
-  }, [project]);
-  useEffect(() => {
-    let active=true, unlisten;
-    listen("opal://import-progress", e => {
-      if(active && e.payload.projectId===pid && e.payload.totalBytes>0) setProgress(e.payload);
-    }).then(fn => {if(active) unlisten=fn; else fn();});
-    return () => {active=false;unlisten?.();};
-  }, [pid]);
-  useEffect(() => {
-    let active = true;
-    setRows([]); setFinished(false); setError(""); setBusy(true); onBusy(true);
-    (async () => {
-      const saved=recovering ? await invoke("pending_bounces",{projectId:pid}) : null;
-      const files=saved ? saved.map(r=>r.path) : (paths || []);
-      const data=files.length ? await invoke("preview_bounces", {projectId:pid, paths:files}) : [];
-      if (!active) return;
-      const restored=data.map((r,i) => {
-        const old=saved?.[i];
-        const suggestion = suggestGroup(r, groups, pid === initialProjectId ? originGroup : "");
-        const changed=old && old.hash!==r.hash;
-        return {...r, id:old?.id || crypto.randomUUID(), destination:old ? (old.dependsOn ? "batch:"+old.dependsOn : old.groupId || "new") : r.duplicate ? "skip" : suggestion,
-          songTitle:old?.songTitle || r.title || normalizeTitle(r.name), versionName:old?.versionName || r.name?.replace(/\.[^.]+$/, "") || "",
-          changeNote:old?.changeNote || "", sourceTrackId:old ? old.sourceTrackId : groups.find(g=>g.id===suggestion)?.sourceTrackId,
-          allowDuplicate:old?.allowDuplicate || false, expanded:false, status:r.error || changed ? "failed" : "ready",
-          error:changed ? "Source changed. Dismiss this recovery and add the file again." : r.error};
-      });
-      if(saved) restored.sort((a,b)=>Number(a.destination.startsWith("batch:"))-Number(b.destination.startsWith("batch:")));
-      setRows(restored);
-    })().catch(e => {if(active) setError(errorText(e));}).finally(() => {if(active){setBusy(false);onBusy(false);}});
-    return () => {active = false;};
-  }, [pid, recovering]);
-  function patch(id, changes) {setRows(prev => prev.map(r => r.id === id ? {...r,...changes} : r));}
-  const eligible = rows.filter(r => !r.error && r.destination !== "skip" && r.destination && r.status !== "imported");
-  const newRows=rows.filter(r=>r.destination==="new" && !r.error);
-  function destination(r,value) {
-    setRows(prev=>prev.map(row=>row.id===r.id ? {...row,destination:value,sourceTrackId:groups.find(g=>g.id===value)?.sourceTrackId,
-      allowDuplicate:r.duplicate && value!=="skip",expanded:value!=="skip"} :
-      row.destination==="batch:"+r.id && value!=="new" ? {...row,destination:"",message:"Choose a destination for this file."} : row));
-  }
-  async function dismiss(r) {
-    try {await invoke("dismiss_bounce",{projectId:pid,id:r.id});setRows(prev=>prev.filter(x=>x.id!==r.id));}
-    catch(e){setError(errorText(e));}
-  }
-  async function commit() {
-    setBusy(true); onBusy(true); setError(""); cancel.current=false; setStopping(false);
-    let failed=false; const created=new Map(rows.filter(r=>r.status==="imported").map(r=>[r.id,{trackId:r.trackId,groupId:r.groupId}]));
-    const planned=eligible.map(r=>({
-      id:r.id,path:r.path,hash:r.hash,groupId:r.destination==="new" || r.destination.startsWith("batch:") ? null : r.destination,
-      sourceTrackId:r.sourceTrackId || null, dependsOn:r.destination.startsWith("batch:") ? r.destination.slice(6) : null,
-      songTitle:r.destination.startsWith("batch:") ? (rows.find(x=>x.id===r.destination.slice(6))?.songTitle || r.songTitle).trim() :
-        r.destination==="new" ? r.songTitle.trim() : (groups.find(g=>g.id===r.destination)?.title || r.songTitle),
-      versionName:r.versionName,changeNote:r.changeNote,allowDuplicate:r.allowDuplicate
-    }));
-    try {await invoke("prepare_bounces",{projectId:pid,choices:planned});}
-    catch(e) {setError(errorText(e));setBusy(false);onBusy(false);return;}
-    for (const r of eligible) {
-      if(cancel.current) break;
-      patch(r.id, {status:"importing"}); setProgress(null);
-      const dependency=r.destination.startsWith("batch:") ? r.destination.slice(6) : null;
-      let parent=dependency ? created.get(dependency) : null;
-      if(dependency && !parent) {
-        try {parent=await invoke("bounce_result",{projectId:pid,id:dependency});} catch(e) {setError(errorText(e));}
-      }
-      if(dependency && !parent) {failed=true;patch(r.id,{status:"failed",message:"The creating file did not import. Retry it first."});continue;}
-      const target=parent?.groupId || (r.destination==="new" ? null : r.destination);
-      try {
-        const result = await invoke("commit_bounce", {projectId:pid, choice:{
-          id:r.id, path:r.path, hash:r.hash, groupId:target, dependsOn:dependency,
-          sourceTrackId:parent?.trackId || r.sourceTrackId || null,
-          songTitle:parent ? (rows.find(x=>x.id===dependency)?.songTitle || r.songTitle).trim()
-            : r.destination==="new" ? r.songTitle.trim() : (groups.find(g=>g.id===r.destination)?.title || r.songTitle),
-          versionName:r.versionName, changeNote:r.changeNote, allowDuplicate:r.allowDuplicate
-        }});
-        created.set(r.id,result);
-        patch(r.id, {status:"imported", trackId:result.trackId, groupId:result.groupId, message:""});
-      } catch(e) {failed=true; patch(r.id, {status:"failed", message:errorText(e)});}
-    }
-    try {await onDone(pid);} catch(e) {setError(errorText(e));}
-    setBusy(false); onBusy(false); setProgress(null); setFinished(!failed && !cancel.current);
-    if(cancel.current) setError("Import stopped. Completed files remain in the project.");
-  }
-  return <div className="a6-content">
-    <div className="a6-heading"><div><span className="a6-kicker">Local audio</span><h2 id="a6-title">{recovering ? "Bounce recovery" : "Bounce Inbox"}</h2>
-      <p>{recovering ? "Retry interrupted imports or dismiss their drafts." : "Place each file in its project before importing."}</p></div><button className="a6-quiet" disabled={busy} onClick={onBack} aria-label="Close inbox"><X size={20}/></button></div>
-    <label className="a6-field">Project <select value={pid} disabled={busy || recovering || rows.some(r => r.status === "imported")}
-      onChange={e => {if(rows.some(r=>r.destination && r.destination!=="skip")) setError("Changing project resets destination choices.");setPid(e.target.value);}}>
-      {projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
-    <div className="a6-inbox-list">
-      {busy && !rows.length && <p role="status">Inspecting audio files…</p>}
-      {!busy && !rows.length && <p>No interrupted imports in this project.</p>}
-      {rows.map(r => <article className="a6-inbox-row" key={r.id}>
-        <div><strong title={r.name}>{r.name}</strong><small>{r.error || (time(r.durationMs) + (r.duplicate ? " · Identical audio" : " · Local file"))}</small>
-          {r.message && <small className="a6-error">{r.message}</small>}
-          {r.status==="importing" && <small role="status">{progress?.fileName===r.name && progress.totalBytes ? Math.round(progress.bytesCopied/progress.totalBytes*100)+"% copied" : "Preparing audio…"}</small>}</div>
-        <div>{r.status === "imported" ? <span className="a6-status"><Check size={16}/> Imported</span> :
-          <select aria-label={"Destination for " + r.name} disabled={busy || !!r.error} value={r.destination ?? ""} onChange={e => destination(r,e.target.value)}>
-            <option value="" disabled>Choose destination</option><option value="new">New song</option>
-            {groups.map(g => <option key={g.id} value={g.id}>Add version · {g.title}</option>)}
-            {r.destination.startsWith("batch:") && !newRows.some(n=>n.id===r.destination.slice(6)) &&
-              <option value={r.destination}>Version of imported song</option>}
-            {newRows.filter(n=>n.id!==r.id).map(n=><option key={n.id} value={"batch:"+n.id}>Version of new song · {n.songTitle}</option>)}
-            <option value="skip">Skip {r.duplicate ? "duplicate" : "file"}</option></select>}
-          {r.status !== "imported" && r.destination && r.destination !== "skip" && !r.error &&
-            <button className="a6-link" disabled={busy} onClick={() => patch(r.id,{expanded:!r.expanded})}>{r.expanded ? "Hide details" : "Edit details"}</button>}
-          {recovering && r.status!=="imported" && <button className="a6-link" disabled={busy} onClick={()=>dismiss(r)}>Dismiss draft</button>}
-        </div>
-        {r.expanded && r.status !== "imported" && <div className="a6-row-fields">
-          {r.destination === "new" && <label>Song title<input value={r.songTitle} onChange={e => patch(r.id,{songTitle:e.target.value})}/></label>}
-          {groups.find(g=>g.id===r.destination) && <small>Carry moments from {project.tracks.find(t=>t.id===r.sourceTrackId)?.versionName || "the selected current version"}</small>}
-          {groups.find(g=>g.id===r.destination)?.sourceTrackId !== r.sourceTrackId && groups.some(g=>g.id===r.destination) &&
-            <button onClick={()=>patch(r.id,{sourceTrackId:groups.find(g=>g.id===r.destination)?.sourceTrackId,message:""})}>Use current version as source</button>}
-          <label>Version name<input value={r.versionName} maxLength={200} onChange={e => patch(r.id,{versionName:e.target.value})}/></label>
-          <label>What changed<input value={r.changeNote} maxLength={2000} placeholder="Lower vocal, new outro…" onChange={e => patch(r.id,{changeNote:e.target.value})}/></label>
-          {r.duplicate && <label><input type="checkbox" checked={r.allowDuplicate} onChange={e => patch(r.id,{allowDuplicate:e.target.checked})}/> Import another copy</label>}
-        </div>}
-      </article>)}
-    </div>
-    {error && <p role="alert" className="a6-error">{error}</p>}
-    <footer className="a6-footer"><small>{rows.filter(r => r.status === "imported").length} imported · {eligible.length} ready</small>
-      {busy && rows.length>0 ? <button className="a6-quiet" disabled={stopping} onClick={()=>{cancel.current=true;setStopping(true);}}>{stopping ? "Stopping…" : "Stop after this file"}</button> :
-        <button className="a6-quiet" disabled={busy} onClick={onBack}>{finished ? "Done" : "Cancel"}</button>}
-      {!finished && <button className="a6-primary" disabled={busy || !eligible.length || eligible.some(r => !r.songTitle?.trim() || (r.duplicate && !r.allowDuplicate))} onClick={commit}>
-        {busy ? "Importing…" : "Import " + eligible.length + (eligible.length === 1 ? " file" : " files")}</button>}
-    </footer>
   </div>;
 }
 
@@ -473,11 +328,11 @@ function Review({ project, onBack, onCompare, onEdit, onDone }) {
   const [contextStart,contextEnd] = bounds();
   return <div className="a6-content">
     <div className="a6-top"><button className="a6-quiet" onClick={onBack}><ArrowLeft size={17}/> Project</button><span>{project.title}</span></div>
-    <div className="a6-heading"><div><span className="a6-kicker">Project workspace</span><h2 id="a6-title">Review</h2>
+    <div className="a6-heading"><div><h2 id="a6-title">Review</h2>
       <p>{pass?.status==="active" ? (pass.visited?.length || 0)+" of "+pass.queue.length+" visited · Pinned versions" : "Work through the decisions on your current mixes."}</p></div>
       {pass?.status === "active" && <div className="a6-tools"><button className="a6-quiet" onClick={onBack} disabled={busy}>Pause review</button><button className="a6-quiet" onClick={finish} disabled={busy}>Finish review</button></div>}</div>
     {(!pass || pass.status === "finished") && <>
-      {pass?.status === "finished" && <section className="a6-surface"><h3>Review summary</h3><pre className="a6-summary">{summary(pass)}</pre>
+      {pass?.status === "finished" && <section className="a6-surface"><h3>Review complete</h3><p>{pass.visited?.length || 0} moments visited · {Object.values(pass.outcomes || {}).filter(v=>v==="resolve").length} resolved</p><details className="a6-summary-details"><summary>Show decisions</summary><div className="a6-summary">{pass.queue?.map((r,i)=><p key={r.momentId}><strong>{r.song}</strong> · {time(r.startMs)}<br/>{r.text}<br/><small>{pass.outcomes?.[i] || "Unvisited"}</small></p>)}</div></details>
         <div className="a6-tools"><button onClick={() => navigator.clipboard.writeText(summary(pass)).catch(e => setError(errorText(e)))}>Copy summary</button><button onClick={exportSummary}>Export Markdown</button></div></section>}
       <section className="a6-surface"><p>{queue.length} open changes and questions</p>
         <div className="a6-tools"><button className="a6-primary" disabled={busy || !queue.length} onClick={() => start(false)}>Start review</button>
@@ -524,7 +379,7 @@ function Review({ project, onBack, onCompare, onEdit, onDone }) {
   </div>;
 }
 
-export function AlphaWorkspace({ mode, project, projects, track, other, passage, paths, originGroup, onClose, onReload, onPromote }) {
+export function AlphaWorkspace({ inline = false, mode, project, projects, track, other, passage, paths, originGroup, onClose, onReload, onPromote }) {
   const [stack, setStack] = useState([]), [view, setView] = useState({mode,track,other,passage});
   const [notice, setNotice] = useState("");
   const busyRef=useRef(false);
@@ -546,12 +401,14 @@ export function AlphaWorkspace({ mode, project, projects, track, other, passage,
   }
   const liveTrack = currentProject.tracks.find(t => t.id === view.track?.id) || view.track;
   const liveOther = currentProject.tracks.find(t => t.id === view.other?.id) || view.other;
-  return <DialogFrame titleId="a6-title" onClose={back} className={"a6-dialog a6-" + view.mode} dismissOnBackdrop={false}>
+  const Frame = inline ? InlineFrame : DialogFrame;
+  return <Frame titleId="a6-title" onClose={back} className={"a6-dialog a6-" + view.mode} dismissOnBackdrop={false}>
     {view.mode === "compare" && <Compare key={view.track.id+view.other.id} project={currentProject} initialA={liveTrack} initialB={liveOther}
       passage={view.passage} onBack={back} onPromote={promote} onMoment={(t,s,e) => edit(t,{startMs:s,endMs:e})}/>}
-    {["inbox","pending"].includes(view.mode) && <Inbox key={view.mode} recovering={view.mode==="pending"} onBusy={v=>{busyRef.current=v;}} projects={projects} initialProjectId={project.id} originGroup={originGroup} paths={paths} onDone={onReload} onBack={back}/>}
     {view.mode === "review" && <Review project={currentProject} onBack={back} onCompare={compare} onEdit={edit} onDone={onReload}/>}
     {view.mode === "edit" && <PassageEditor project={currentProject} track={liveTrack} initial={view.passage} onDone={() => onReload(currentProject.id)} onBack={back}/>}
     {notice && <p className="a6-status" role="status">{notice}</p>}
-  </DialogFrame>;
+  </Frame>;
 }
+
+function InlineFrame({children}) {return <section className="a6-inline">{children}</section>;}

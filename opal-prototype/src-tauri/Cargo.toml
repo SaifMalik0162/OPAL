@@ -38,3 +38,13 @@ ebur128 = "0.1.11"
 
 [dev-dependencies]
 tempfile = "3.23.0"
+
+# Keep full-track metering responsive in QA builds.
+[profile.dev.package.ebur128]
+opt-level = 3
+[profile.dev.package.symphonia-core]
+opt-level = 3
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 3

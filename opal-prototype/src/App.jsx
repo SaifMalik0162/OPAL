@@ -48,7 +48,7 @@ import { createInitialListenState, listenStateReducer } from "./listen/listen-st
 import { useOverlayLayer } from "./useOverlayLayer.js";
 import { hasActiveOverlay } from "./overlay-coordinator.js";
 import { DialogFrame } from "./DialogFrame.jsx";
-import { AlphaWorkspace, VersionNoteEditor } from "./alpha-six/AlphaWorkspace.jsx";
+import { AlphaWorkspace } from "./alpha-six/AlphaWorkspace.jsx";
 import {
   ArrowsDownUp,
   ArrowCounterClockwise,
@@ -870,7 +870,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     getCurrentWindow().onDragDropEvent(({ payload }) => {
       if (cancelled) return;
       if (activeView === "project" && payload.type === "drop" && selectedId && payload.paths.length) {
-        void openInbox(selectedId, payload.paths);
+        void importLocalFiles(selectedId, payload.paths);
         return;
       }
       if (activeView !== "library") return;
@@ -891,7 +891,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           setError("An import is already running. Try again when it finishes.");
           return;
         }
-        void openInbox(target.projectId, payload.paths);
+        void importLocalFiles(target.projectId, payload.paths);
         return;
       }
 
@@ -2324,11 +2324,11 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setAddTracksTarget({ projectId, groupId });
   }
 
-  async function openInbox(projectId, paths, groupId = "") {
+  async function importLocalFiles(projectId, paths, groupId = "") {
     if (!(await flushNoteSave())) return;
     if (!projects.some(p => p.id === projectId)) return;
     setImportOpen(false);
-    setAlphaWorkspace({mode: "inbox", projectId, paths, originGroup: groupId});
+    await runImport(projectId, paths, false, groupId);
   }
 
   async function openAlpha(mode, project, track = null, other = null, passage = null) {
@@ -2348,7 +2348,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     }
     const choice = await open({ multiple: true, directory: false, filters: AUDIO_FILTERS });
     const paths = Array.isArray(choice) ? choice : choice ? [choice] : [];
-    if (paths.length) await openInbox(projectId, paths, groupId);
+    if (paths.length) await importLocalFiles(projectId, paths, groupId);
   }
 
   function openAppleMusicLink(projectId) {
@@ -2399,12 +2399,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       const importedIds = new Set(summary.results.map((result) => result.track?.id).filter(Boolean));
       const importedTracks = refreshedProjects.find((project) => project.id === projectId)?.tracks.filter((track) => importedIds.has(track.id)) ?? [];
       if (groupId && importedTracks.length) {
-        const newest = importedTracks[importedTracks.length - 1];
-        const updated = await promoteVersion(newest, projectId);
-        if (updated) {
-          const active = updated.tracks.find((track) => track.id === newest.id);
-          setTrackInfo((current) => current?.project.id === projectId && (current.track.groupId ?? current.track.id) === groupId ? { project: updated, track: active } : current);
-        }
+        const updated = refreshedProjects.find(p => p.id === projectId);
+        setTrackInfo(current => current?.project.id === projectId ? {...current, project: updated} : current);
       }
       if (summary.duplicatePaths?.length || summary.results.some((result) => result.status === "failed" || result.status === "unsupported")) {
         setImportOpen(true);
@@ -2735,7 +2731,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} onOpenReview={() => openAlpha("review", selectedProject)} onOpenPending={() => openAlpha("pending", selectedProject)} onCompareMoment={(a,b,m) => openAlpha("compare", selectedProject, a, b, m)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} reviewPanel={alphaWorkspace?.mode === "review" && alphaWorkspace.projectId === selectedProject.id ? <AlphaWorkspace inline {...alphaWorkspace} project={selectedProject} projects={projects} onClose={() => setAlphaWorkspace(null)} onReload={id => reloadProjects(id)} onPromote={t => promoteVersion(t, selectedProject.id)}/> : null} onOpenReview={() => openAlpha("review", selectedProject)} onCompareMoment={(a,b,m) => openAlpha("compare", selectedProject, a, b, m)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -2898,7 +2894,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
         return true;
       }} onClose={() => setTrackInfo(null)} onAddVersion={() => { const group = groupTracks(trackInfo.project).find((item) => item.versions.some((version) => version.id === trackInfo.track.id)); if (group) pickAudioFiles(trackInfo.project.id, group.id); }} />}
     {diagnosticsOpen && <DiagnosticsDialog diagnostics={diagnostics} notice={diagnosticsNotice} onCopy={copyDiagnostics} onExport={exportDiagnostics} onClose={() => setDiagnosticsOpen(false)} />}
-    {alphaWorkspace && (() => {
+    {alphaWorkspace && alphaWorkspace.mode !== "review" && (() => {
       const project = projects.find(p => p.id === alphaWorkspace.projectId);
       return project ? <AlphaWorkspace {...alphaWorkspace} project={project} projects={projects}
         onClose={() => setAlphaWorkspace(null)} onReload={id => reloadProjects(id)}
@@ -3376,7 +3372,7 @@ function ProjectNotesPanel({ project, projectId, noteContextId, noteLabel, noteP
   </>;
 }
 
-function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceChange: updateSort, onSortModeChange, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenReview, onOpenPending, onCompareMoment, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
+function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSortPreferenceChange: updateSort, onSortModeChange, capsules, capsulesLoading, onOpenCapsule, playingTrackId, isPlaying, focusedTrackId, selectedMomentId, section, onSectionChange, noteTargetId, noteText, noteStatus, nativeAvailable, onBack, onTrackInfo, onTrackSelect, onMomentSelect, onMomentJump, onMomentUpdate, onMomentDelete, onJumpUnresolved, onPlay, onOpenReview, onCompareMoment, onOpenSequence, onCreateCapsule, onExportPackage, onImportReview, onNoteChange, onNoteTargetChange, onFlushNotes, onImport, onAddVersion, onEditProject, onEditArtwork, onRemoveArtwork, onRemoveProject, onRenameTrack, onReorderGroups, onRemoveTrack, projects, onChangeSelectedTracks }) {
   const baseGroups = useMemo(() => groupTracks(project), [project]);
   const { sortMode: trackSortMode, sortDirection } = sortPreference;
   const groups = useMemo(
@@ -3602,8 +3598,6 @@ function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceCh
         <div className="project-section-nav" role="group" aria-label="Project sections">
           <button type="button" aria-pressed={section === "tracks"} onClick={() => onSectionChange("tracks")}><ListBullets size={16} />Tracks</button>
           <button type="button" aria-pressed={section === "notes"} onClick={() => onSectionChange("notes")}><NotePencil size={16} />Notes &amp; Moments</button>
-          <button type="button" onClick={onOpenReview}><Headphones size={16} />Review</button>
-          <button type="button" onClick={onOpenPending}><Waveform size={16} />Bounce recovery</button>
           {CAPSULES_ENABLED && <button type="button" aria-pressed={section === "capsules"} onClick={() => onSectionChange("capsules")}><ShareNetwork size={16} />Capsules</button>}
         </div>
         {section === "tracks" && <section className="project-detail-pane tracklist-panel" aria-label="Project tracks">
@@ -3679,7 +3673,9 @@ function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceCh
           })}</div>
         </section>}
         {section === "notes" && <section className="project-detail-pane" aria-label="Project notes and moments">
-          <ProjectNotesPanel
+          <div className="notes-review-entry"><span>Listen through your open moments</span><button className="button button-ghost" onClick={onOpenReview}><Headphones size={16}/> Review moments</button></div>
+          {reviewPanel}
+          <div hidden={!!reviewPanel}><ProjectNotesPanel
             notePicker={<label className="project-note-picker">
               <select aria-label="Notes for" value={noteTargetId ?? ""} onChange={(event) => onNoteTargetChange(event.target.value || null)}>
                 <option value="">Project</option>
@@ -3705,7 +3701,7 @@ function ProjectView({ returnLayout, project, sortPreference, onSortPreferenceCh
             onMomentDelete={onMomentDelete}
             onCompareMoment={onCompareMoment}
             onJumpUnresolved={(direction) => onJumpUnresolved(project, momentTrack, direction)}
-          />
+          /></div>
         </section>}
         {CAPSULES_ENABLED && section === "capsules" && <section className="project-detail-pane" aria-label="Project capsules">
           <button className="project-add-tracks" type="button" onClick={onCreateCapsule} disabled={!groups.length}><Plus size={17} />Make capsule</button>
@@ -4420,14 +4416,11 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       <button className="track-details-play" type="button" onClick={onTogglePlay} disabled={track.source?.kind === "spotifyLink" || (!track.managedFilePath && track.source?.kind === "local") || !onTogglePlay} aria-label={isPlaying ? "Pause track" : track.source?.kind === "spotifyLink" ? "Open in Spotify" : "Play track"}>{isPlaying ? <Pause size={23} weight="fill" /> : track.source?.kind === "spotifyLink" ? <SpotifyLogo size={20} weight="fill" /> : <Play size={23} weight="fill" />}</button>
       <WaveformProgress id={seekGroupId} track={track} progress={playbackProgress} durationMs={track.durationMs} showWaveform={track.source?.kind === "local"} onChange={onSeek} formatTime={formatTime} momentStateLabel={momentStateLabel} />
     </div>
-    {track.source?.kind === "local" && isTauri() && <VersionNoteEditor projectId={project.id} trackId={track.id}/>}
-    {localCompareCandidate(track, versions) && <div className="a6-inline-action">
-      <button type="button" onClick={() => onCompare(track, localCompareCandidate(track, versions))}><ArrowsDownUp size={16}/> Compare versions</button>
-    </div>}
+    <div className="track-details-toolbar"><span>{versions.length} {versions.length === 1 ? "version" : "versions"}</span></div>
     <section ref={versionsScrollRef} className="track-version-stack" aria-label="Song versions" tabIndex={0}>
       {versions.map((version) => <fieldset className={`track-version-card${version.isCurrent ? " is-current" : ""}`} key={version.id}>
         {version.isCurrent && <legend className="track-version-card-label">Active version</legend>}
-        <button className="track-version-select" type="button" disabled={Boolean(activatingVersionId) || importing} onClick={() => activateVersion(version)} aria-pressed={track.id === version.id} aria-label={`Make ${version.originalFileName || version.sourceTitle || version.title} active`}>
+        <button className="track-version-select" type="button" disabled={Boolean(activatingVersionId) || importing} onClick={() => activateVersion(version)} aria-pressed={track.id === version.id} aria-label={`Listen to ${version.originalFileName || version.sourceTitle || version.title}`}>
           <strong title={version.originalFileName || version.sourceTitle || version.title}>{version.originalFileName || version.sourceTitle || version.title}</strong>
           <span>{activatingVersionId === version.id ? "Saving…" : versionDate(version)}</span>
         </button>
@@ -4440,9 +4433,10 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       </div>}
     </section>
     <footer className="track-details-actions">
+      {localCompareCandidate(track, versions) ? <button className="button button-ghost track-details-compare" type="button" onClick={() => onCompare(track, localCompareCandidate(track, versions))}><ArrowsDownUp size={16}/> Compare</button> : <span className="track-details-footer-spacer"/>}
       {(notice || importProgress?.status === "error") && <p className="track-info-notice" role="status">{notice || importProgress.message}</p>}
       {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleMusicIcon size={17} /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
-      <button className="button button-primary track-details-done" type="button" onClick={onClose}>Done</button>
+      <button className="button button-primary track-details-done" type="button" onClick={onClose}><Check size={16}/>Done</button>
     </footer>
   </DialogFrame>;
 }

@@ -30,7 +30,7 @@
   }
   .modal-backdrop .import-prompt:not(.appearance-dialog, .track-details-dialog, .capsule-create-dialog),
   .modal-backdrop .update-dialog { overflow-y: auto; }
-  .modal-backdrop .track-details-dialog { height: min(740px, calc(var(--layout-viewport-height) - 48px)); }
+  .modal-backdrop .track-details-dialog { height: auto; max-height: calc(var(--layout-viewport-height) - 48px); }
   .notes-expanded-input { min-height: min(calc(var(--layout-viewport-height) * .46), 420px); }
 
   .profile-popover {

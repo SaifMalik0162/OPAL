@@ -1,5 +1,16 @@
 # Alpha 6 implementation evidence
 
+## Revised scope after native feedback
+
+The current build keeps Compare and brings Review into Notes & Moments. Bounce Inbox and Bounce recovery have been removed from the UI and native command surface. Ordinary file imports use the existing import path and the selected project. Existing database tables remain readable for compatibility.
+
+Compare now plays both streams together and switches their gain with a short ramp, keeping A as the shared clock. Silent B is corrected when drift exceeds 60 ms. Loudness starts in the background, uses the existing cache, and reports a bounded unavailable state after 45 seconds. DSP dependencies are optimized in debug builds.
+
+Track details sizes to content with a scrolling version list and a single Compare / Add new version / Done footer. Compare uses a smaller console, centered controls, and compact version selectors.
+
+The revised suite passed 67 JavaScript tests and 56 Rust tests. The final macOS QA bundle built and launched. Native screenshots confirmed the content-sized rounded track dialog, equal Compare and Done buttons with icons, a centered Add new version button, and the compact centered Compare console. Native inspection confirmed A/B selection changed while the timeline continued and matching produced measured gain values. Audio capture remains unavailable, so audible smoothness has not been independently confirmed. The earlier pass table below records the original implementation and its outstanding gates.
+
+
 ## Scope
 
 The `alpha-6` branch starts at `e602c7be86fd21a6f6e466825bb34329b30744a0` (Alpha 5.9.1). Alpha 6 adds local Compare, Bounce Inbox, and Review. Accounts, hosted services, payments, and mobile remain outside this work. No release has been published.

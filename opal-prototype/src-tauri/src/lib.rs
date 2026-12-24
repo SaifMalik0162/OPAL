@@ -4185,7 +4185,7 @@ async fn import_audio_files(
         let _operation = lock_library_operation()?;
         let state = app.state::<ImportState>();
         let _guard = state.begin(&project_id)?;
-        import_audio_files_inner(app.clone(), project_id, paths, allow_duplicates, track_group_id, None)
+        import_audio_files_inner(app.clone(), project_id, paths, allow_duplicates, track_group_id)
     })
     .await
     .map_err(|error| format!("Audio import could not finish: {error}"))?
@@ -4197,7 +4197,6 @@ fn import_audio_files_inner(
     paths: Vec<String>,
     allow_duplicates: bool,
     track_group_id: Option<String>,
-    plan: Option<alpha_six::ImportPlan>,
 ) -> Result<ImportSummary, String> {
     let roots = prepare_storage(&app)?;
     let project_audio_dir = project_storage_dir(&roots.audio_dir, &project_id)?;
@@ -4337,9 +4336,6 @@ fn import_audio_files_inner(
                 continue;
             }
         };
-        if plan.as_ref().is_some_and(|p| p.hash != source_hash) {
-            return Err("Source changed since preview. Inspect it again before importing.".into());
-        }
         let duplicate: Option<String> = connection
             .query_row(
                 "SELECT id FROM tracks WHERE project_id = ?1 AND source_hash = ?2 LIMIT 1",
@@ -4437,11 +4433,6 @@ fn import_audio_files_inner(
                     )
                     .optional()
                     .map_err(|error| format!("Could not locate current track version: {error}"))?;
-            if let Some(ref p) = plan {
-                if p.source_track_id != source_track_id {
-                    return Err("The current version changed. Inspect this bounce again.".into());
-                }
-            }
             (
                 group_id.clone(),
                 group.0,
@@ -4454,7 +4445,7 @@ fn import_audio_files_inner(
         } else {
             (
                     Uuid::new_v4().to_string(),
-                    plan.as_ref().map(|p| p.song_title.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| metadata.title.clone()),
+                    metadata.title.clone(),
                     connection
                         .query_row(
                             "SELECT COALESCE(MAX(position), -1) + 1 FROM track_groups WHERE project_id = ?1",
@@ -4468,7 +4459,7 @@ fn import_audio_files_inner(
                     None,
                 )
         };
-        let track_id = plan.as_ref().map(|p| p.track_id.clone()).unwrap_or_else(|| Uuid::new_v4().to_string());
+        let track_id = Uuid::new_v4().to_string();
         let source_file_metadata = fs::metadata(&source).ok();
         let staged_file = batch_dir.join(format!("{track_id}.{}", extension(&source)));
         if let Err(error) = copy_import_with_progress(&source, &staged_file, None, |bytes_copied, total_bytes| {
@@ -4533,15 +4524,11 @@ fn import_audio_files_inner(
         }
         let managed_file_ref = format!("audio/{project_id}/{track_id}.{}", extension(&source));
         let managed_path = roots.root.join(&managed_file_ref);
-        if let Some(ref p) = plan {
-            if hash_file(&staged_file).ok().as_ref() != Some(&p.hash) {
-                let _ = fs::remove_file(&staged_file);
-                return Err("Source changed since preview. Inspect it again before importing.".into());
-            }
-        }
-        let version_name = plan.as_ref().map(|p| p.version_name.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| {
-            if version_position == 0 { "Original".to_string() } else { format!("Bounce {}", version_position + 1) }
-        });
+        let version_name = if version_position == 0 {
+            "Original".to_string()
+        } else {
+            format!("Bounce {}", version_position + 1)
+        };
         let track = TrackDto {
             id: track_id.clone(),
             project_id: project_id.clone(),
@@ -5704,12 +5691,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            alpha_six::preview_bounces,
-            alpha_six::prepare_bounces,
-            alpha_six::bounce_result,
-            alpha_six::commit_bounce,
-            alpha_six::pending_bounces,
-            alpha_six::dismiss_bounce,
             alpha_six::get_comparison,
             alpha_six::get_version_note,
             alpha_six::save_version_note,

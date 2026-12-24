@@ -3,9 +3,9 @@
 ## What's new
 
 - **Compare mixes** with A/B switching, shared passage loops, timing adjustment, and optional loudness matching.
-- **Bounce Inbox** previews local audio, lets you choose destinations and record what changed, and keeps current versions unchanged until you choose otherwise.
-- **Focused Review** guides you through version-specific changes and questions, with saved decisions, follow-ups, and Markdown export.
-- **Reliability improvements** preserve version notes, passage timing, comparison settings, and interrupted import drafts locally.
+- **Track details** brings versions and playback into a compact panel with Compare, Add new version, and Done together.
+- **Review in Notes & Moments** guides you through open changes and questions, with saved decisions, follow-ups, and Markdown export.
+- **Local improvements** preserve passage timing, comparison settings, and review decisions.
 
 ## Downloads
 
