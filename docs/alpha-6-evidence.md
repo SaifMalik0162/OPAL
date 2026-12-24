@@ -125,3 +125,29 @@ Created and bundled five generated photographic-style sample covers: Corner Stor
 Replaced the arrival fan geometry with the library's exact measured ratios: 37.5cqw sleeve width, near/far offsets 20.5/34cqw, yaw 41/49 degrees, scales .875/.76 and level vertical centers. Also matched its responsive 760px/520px geometry, sleeve padding, artwork radii and footer proportions. Removed the old in-plane card rotations. Strengthened the subtitle selector to override the inherited 340px paragraph width and zero margin, using a full-width centered paragraph inside the centered copy block.
 
 All 71 JavaScript tests and the macOS debug build passed. All five generated covers were inspected. Native replay inspection was interrupted by repeated live state-change errors while the app was being used; final in-app layout and full size matrix remain unverified. Nothing was published.
+
+### Review journey and separate Moments panel
+
+Kept the Notes & Moments project tab name and the existing Notes editor. The count pill above Notes now opens a separate themed Moments dialog. After native feedback, replaced the initial expanded editing cards with compact timestamp/note rows, one Review action and a subtle Add control. Clicking a timestamp plays or pauses that moment; clicking the note opens its editor. Resolution, decision type, Compare and removal live in the row menu; resolved history lives in the panel menu. Menus use the shared overlay coordinator and render outside scrolling lists.
+
+Review opens directly on its saved queue item, includes open moments, provides bounded listening context and looping, advances atomically after a decision and counts decisions instead of visits. Resolve and Keep open are the main actions. Skip, follow-up, timing and export sit in the options menu; removed the redundant Previous/Next footer. A focused completion view returns to the Moments list filtered to open current-version moments. Added final-decision Undo, revision checks against later edits, resume persistence, missing/stale/timing recovery, empty-session normalization, passage-preserving follow-ups and decision-based Markdown summaries.
+
+Validation: release metadata check, frontend build, all 75 JavaScript tests and all 60 Rust tests passed. The final macOS QA debug bundle built successfully and was launched from this checkout. Native checks confirmed direct Review entry, Resolve to completion, Undo reopening the last item, Pause/Continue restoring the same item, preservation of the Notes & Moments name, removal of embedded Moments from Notes, and expansion into its separate themed dialog. The temporary Keep-to-Change QA edit was restored after the Resolve/Undo check. The final simplified Review console and advancing playback position were observed in the relaunched app. Full final row-menu/history/Compare round trips, every appearance/window-size combination and audible playback quality were not independently verified; native automation was intermittently interrupted by live app state changes. No release, tag or publication was created.
+
+### Explicit moment types and continuous Review playback
+
+Removed the quick-capture path's hard-coded Question state. Keyboard/player/Listen capture now uses the shared composer, which requires choosing Keep, Change, Question or Idea; note text is optional. Provider captures preserve the existing native createMoment command. Review now begins at the captured timestamp and plays to the track end. Only explicit Loop constrains a marked passage; point looping returns to the captured timestamp at track end.
+
+Frontend build and all 75 JavaScript tests passed, including track-end continuation, passage-loop and duration-clamping assertions. QA debug bundle rebuilt and launched after quitting the previous process through its native app menu. Final post-launch UI automation timed out; creation round trips and audible playback were not independently verified. No release published.
+
+### Moments consistency pass
+
+Moved each Moments row's Remove control out of its overflow menu into a separate trash button, keeping the existing confirmation flow. Review Loop is disabled unless the moment has a valid explicit end within this version; loop state clears when switching moments or losing a valid passage. Pausing Review resets both the audio position and waveform to the captured timestamp, so the next Play restarts there. Continuous playback remains unchanged when Loop is off.
+
+Placed Moments, Queue and overflow on one aligned rail below the Review heading, while retaining the dialog X in its corner. Wrapped Note/Optional and End/Optional passage in inline label rows. Updated the empty Review copy to match reviewing all open moment types.
+
+Frontend build, all 77 JavaScript tests and git diff whitespace checks passed. Added tests for invalid/missing loop ends and pause resetting audio/playhead to the exact captured millisecond. macOS QA debug bundle rebuilt successfully. Interactive UI inspection was unavailable this turn; no new visual or audible verification is claimed. Nothing published.
+
+### Alpha 6 commit preparation and release-card preview
+
+Updated the compact What's New summary and Moments & Review highlight while retaining the approved welcome copy and five-highlight layout. Added a small static Moments panel beneath the Compare preview: timestamped rows, subtle Change/Keep colors and a quiet Review badge. The preview contains no playback or generated audio. Final release metadata/frontend/77-JavaScript/60-Rust verification passed; the frontend build passed again after adding the preview. Strengthened the follow-up test to exercise the existing parent-copy trigger and made passage copying replace that inherited row, avoiding a unique-key error when saving follow-ups. No release workflow dispatched.

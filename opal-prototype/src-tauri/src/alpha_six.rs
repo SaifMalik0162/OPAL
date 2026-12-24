@@ -384,7 +384,7 @@ pub(super) fn get_review(app: tauri::AppHandle, project_id: String) -> Result<Va
             }
         }
     }
-    let queue = review_queue(&c, &project_id, false)?;
+    let queue = review_queue(&c, &project_id, true)?;
     let changed = pass.as_ref().is_some_and(|p| {
         p["status"] == "active"
             && queue.as_array().is_some_and(|q| {
@@ -440,6 +440,31 @@ pub(super) fn update_review_queue(
     write_pass(&c, &project_id, &pass)?;
     Ok(pass)
 }
+fn copy_followup_passage(c: &Connection, parent: &str, followup: &str) -> Result<(),String> {
+    c.execute("INSERT OR REPLACE INTO moment_passages(moment_id,end_ms,timing) VALUES(?1,(SELECT end_ms FROM moment_passages WHERE moment_id=?2),COALESCE((SELECT timing FROM moment_passages WHERE moment_id=?2),'original'))",params![followup,parent]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+fn advance_review(pass: &mut Value, index: usize) {
+    let len=pass["queue"].as_array().map_or(0,Vec::len);
+    let next=((index+1)..len).chain(0..=index.min(len.saturating_sub(1)))
+        .find(|i| !matches!(pass["outcomes"][i.to_string()].as_str(),Some("resolve" | "open" | "skip")));
+    if let Some(i)=next { pass["cursor"]=json!(i); }
+    else {pass["status"]=json!("finished");}
+}
+fn undo_review_decision(c: &Connection, project: &str, pass: &mut Value) -> Result<(),String> {
+    let undo=pass["undo"].clone();
+    let index=undo["index"].as_u64().ok_or("No decision to undo.")? as usize;
+    let item=pass["queue"].get(index).ok_or("Review item no longer exists.")?.clone();
+    if undo["action"] != "skip" {
+        if review_revision(c,project,&item)? != undo["revision"].as_i64() {return Err("This moment changed. Your later edits were kept.".into());}
+        c.execute("UPDATE moments SET is_resolved=?1,updated_at=?2 WHERE id=?3",params![undo["resolved"].as_bool().unwrap_or(false),now_ms(),item["momentId"].as_str().unwrap_or("")]).map_err(|e|e.to_string())?;
+        refresh_item(c,project,&mut pass["queue"][index])?;
+    }
+    let key=index.to_string();
+    if undo["outcome"].is_null(){pass["outcomes"].as_object_mut().ok_or("Invalid review")?.remove(&key);}else{pass["outcomes"][&key]=undo["outcome"].clone();}
+    pass["cursor"]=json!(index);pass["status"]=json!("active");pass["undo"]=Value::Null;
+    Ok(())
+}
 #[tauri::command(rename_all = "camelCase")]
 pub(super) fn review_action(
     app: tauri::AppHandle,
@@ -452,8 +477,19 @@ pub(super) fn review_action(
     let _lock = lock_library_operation()?;
     let (roots, mut c) = database(&app)?;
     let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
-    if pass["id"] != pass_id || pass["status"] != "active" {
+    if pass["id"] != pass_id || (pass["status"] != "active" && action != "undo") {
         return Err("This review is no longer active.".into());
+    }
+    if action == "undo" {
+        let undo_index=pass["undo"]["index"].as_u64().ok_or("No decision to undo.")? as usize;
+        let undo_id=pass["queue"][undo_index]["momentId"].as_str().ok_or("Invalid review item")?.to_string();
+        let before=moment_undo::capture(&c,&undo_id)?;
+        let tx=c.transaction().map_err(|e|e.to_string())?;
+        undo_review_decision(&tx,&project_id,&mut pass)?;
+        write_pass(&tx,&project_id,&pass)?;tx.commit().map_err(|e|e.to_string())?;
+        let after=moment_undo::capture(&c,&undo_id)?;
+        moment_undo::record(&roots.db_path,&project_id,&undo_id,before,after);
+        return Ok(pass);
     }
     let item = pass["queue"]
         .get(index)
@@ -462,7 +498,7 @@ pub(super) fn review_action(
     let id = item["momentId"].as_str().ok_or("Invalid review item.")?;
     let track = item["trackId"].as_str().ok_or("Invalid review item.")?;
     let valid:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM moments m JOIN tracks t ON t.id=m.track_id WHERE m.id=?1 AND t.id=?2 AND t.project_id=?3)",params![id,track,project_id],|r|r.get(0)).map_err(|e|e.to_string())?;
-    if !valid && action != "skip" {
+    if !valid && !matches!(action.as_str(), "skip" | "visit") {
         return Err("This moment was removed. Skip the item to continue.".into());
     }
     let revision = review_revision(&c, &project_id, &item)?;
@@ -516,9 +552,12 @@ pub(super) fn review_action(
                     return Err("Enter a follow-up note.".into());
                 }
                 tx.execute("INSERT INTO moments(id,track_id,lineage_id,time_ms,state,text,is_resolved,parent_id,created_at,updated_at) SELECT ?1,track_id,lineage_id,time_ms,'question',?2,0,id,?3,?3 FROM moments WHERE id=?4",params![follow_id.as_ref().unwrap(),message,now_ms(),id]).map_err(|e|e.to_string())?;
-                tx.execute("UPDATE moment_passages SET timing=COALESCE((SELECT timing FROM moment_passages WHERE moment_id=?1),'original') WHERE moment_id=?2",params![id,follow_id.as_ref().unwrap()]).map_err(|e|e.to_string())?;
+                copy_followup_passage(&tx,id,follow_id.as_ref().unwrap())?;
             }
-            pass["outcomes"][index.to_string()] = json!(action);
+            if action != "followup" {
+                pass["undo"]=json!({"index":index,"action":action,"resolved":item["resolved"],"outcome":pass["outcomes"][index.to_string()]});
+                pass["outcomes"][index.to_string()] = json!(action);
+            }
             if !pass["events"].is_array() {
                 pass["events"] = json!([]);
             }
@@ -528,6 +567,10 @@ pub(super) fn review_action(
                 .push(json!({"action":action,"index":index,"momentId":id,"followupId":follow_id}));
             if valid {
                 refresh_item(&tx, &project_id, &mut pass["queue"][index])?;
+            }
+            if action != "followup" {
+                pass["undo"]["revision"]=pass["queue"][index]["revision"].clone();
+                advance_review(&mut pass,index);
             }
         }
         _ => return Err("Unknown review action.".into()),
@@ -579,6 +622,39 @@ mod tests {
    INSERT INTO moments(id,track_id,lineage_id,time_ms,state,text,created_at,updated_at) VALUES('m','a','line',5000,'change','Vocal',1,1);
    INSERT INTO moment_passages(moment_id,end_ms,timing) VALUES('m',9000,'original');").unwrap();
         (dir, c)
+    }
+    #[test]
+    fn review_followup_preserves_passage_and_does_not_count_as_decision() {
+        let (_d,c)=fixture();
+        c.execute("INSERT INTO moments(id,track_id,lineage_id,time_ms,state,text,parent_id,created_at,updated_at) VALUES('follow','a','line',5000,'question','Check','m',1,1)",[]).unwrap();
+        copy_followup_passage(&c,"m","follow").unwrap();
+        let q=review_queue(&c,"p",false).unwrap();
+        let f=q.as_array().unwrap().iter().find(|m|m["momentId"]=="follow").unwrap();
+        assert_eq!(f["endMs"],9000);assert_eq!(f["timing"],"original");
+        let mut p=json!({"queue":[{},{}],"cursor":1,"outcomes":{"0":"followup","1":"resolve"},"status":"active"});
+        advance_review(&mut p,1);assert_eq!(p["cursor"],0);assert_eq!(p["status"],"active");
+    }
+    #[test]
+    fn review_advances_by_decisions_and_undo_restores_last_resolution() {
+        let (_d,c)=fixture();
+        let q=review_queue(&c,"p",false).unwrap();
+        let mut p=json!({"id":"review-test","queue":q,"cursor":0,"status":"active","outcomes":{"0":"resolve"},"undo":{"index":0,"action":"resolve","resolved":false,"outcome":null,"revision":2}});
+        c.execute("UPDATE moments SET is_resolved=1,updated_at=2 WHERE id='m'",[]).unwrap();
+        advance_review(&mut p,0);assert_eq!(p["status"],"finished");
+        undo_review_decision(&c,"p",&mut p).unwrap();
+        assert_eq!(p["status"],"active");assert!(p["outcomes"]["0"].is_null());assert_eq!(p["queue"][0]["resolved"],false);
+        write_pass(&c,"p",&p).unwrap();
+        let resumed=read_pass(&c,"p").unwrap().unwrap();assert_eq!(resumed["cursor"],0);assert_eq!(resumed["status"],"active");
+        assert!(review_queue(&c,"p",false).unwrap().as_array().unwrap().len()==1);
+        p["undo"]=json!({"index":0,"action":"resolve","resolved":false,"outcome":null,"revision":2});
+        assert!(undo_review_decision(&c,"p",&mut p).is_err());
+    }
+    #[test]
+    fn review_advances_to_undecided_items_and_wraps_past_skips() {
+        let mut p=json!({"queue":[{},{},{}],"status":"active","outcomes":{"1":"skip"},"cursor":2});
+        advance_review(&mut p,2);assert_eq!(p["cursor"],0);
+        p["outcomes"]["0"]=json!("open");advance_review(&mut p,0);assert_eq!(p["cursor"],2);
+        p["outcomes"]["2"]=json!("resolve");advance_review(&mut p,2);assert_eq!(p["status"],"finished");
     }
     #[test]
     fn pinned_review_detects_edits_and_refreshes_exact_instance() {

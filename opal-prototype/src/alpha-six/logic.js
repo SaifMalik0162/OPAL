@@ -16,10 +16,11 @@ export function summary(pass) {
   const outcomes=pass.outcomes || {}, visited=new Set(pass.visited || Object.keys(outcomes).map(Number));
   const entries=Object.entries(outcomes);
   const resolved=entries.filter(([,v])=>v==="resolve").length;
-  const open=entries.filter(([,v])=>v==="open").length;
-  const lines=["# OPAL Review", "", (visited.size<pass.queue.length ? "Partial review" : "Review")+
-    " · Visited: "+visited.size+" of "+pass.queue.length+" · Resolved: "+resolved+" · Left open: "+open+
-    " · Unvisited: "+(pass.queue.length-visited.size)];
+  const reviewed=entries.filter(([,v])=>["resolve","open","skip"].includes(v)).length;
+  const skipped=entries.filter(([,v])=>v==="skip").length;
+  const lines=["# OPAL Review", "", (reviewed<pass.queue.length ? "Partial review" : "Review")+
+    " · Reviewed: "+reviewed+" of "+pass.queue.length+" · Resolved: "+resolved+" · Still open: "+(pass.queue.length-resolved)+
+    " · Skipped: "+skipped+" · Not reviewed: "+(pass.queue.length-reviewed)];
   if(pass.played?.length) {
     const versions=[...new Set(pass.queue.filter(i=>pass.played.includes(i.trackId)).map(i=>escapeMarkdown(i.song)+" / "+escapeMarkdown(i.version)))];
     lines.push("", "Versions played · "+versions.join(" · "));

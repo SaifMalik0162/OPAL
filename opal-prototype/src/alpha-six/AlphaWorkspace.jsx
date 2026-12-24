@@ -7,6 +7,7 @@ import { useWaveform } from "../player/useWaveform.js";
 import { WaveformLayer } from "../player/WaveformLayer.jsx";
 import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
 import "./alpha-six.css";
+import {ReviewJourney as Review} from "./ReviewJourney.jsx";
 import {BufferPair} from "./buffer-pair.js";
 
 const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
@@ -247,156 +248,34 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
 
 function PassageEditor({ project, track, initial, onDone, onBack }) {
   const [start, setStart] = useState(formatTimecode(initial.startMs)), [end, setEnd] = useState(initial.endMs == null ? "" : formatTimecode(initial.endMs));
-  const [state, setState] = useState(initial.state || "change"), [text, setText] = useState(initial.text || "");
+  const [state, setState] = useState(initial.state || ""), [text, setText] = useState(initial.text || "");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function saveMoment() {
-    if (busy || !text.trim()) return;
+    if (busy || !state) return;
     const startMs = parseTimecode(start), endMs = end.trim() ? parseTimecode(end) : null;
     if (startMs == null || startMs < 0 || startMs > track.durationMs || (end.trim() && (endMs == null || endMs <= startMs || endMs > track.durationMs))) {setError("Choose a valid time within this version. A passage must end after it starts.");return;}
     setBusy(true); setError("");
     try {
-      await invoke("save_passage", {projectId:project.id, trackId:track.id, momentId:initial.momentId || null,
-        startMs, endMs, state,text,confirmed:true});
+      if(track.source?.kind!=="local") {
+        await invoke("createMoment",{projectId:project.id,trackId:track.id,timeMs:startMs,state,text});
+      } else {
+        await invoke("save_passage", {projectId:project.id, trackId:track.id, momentId:initial.momentId || null,
+          startMs, endMs, state,text,confirmed:true});
+      }
       await onDone(); onBack();
     } catch(e) {setError(errorText(e));} finally {setBusy(false);}
   }
   return <form className="a6-content a6-moment-composer" onSubmit={e => {e.preventDefault();void saveMoment();}}><div className="a6-heading"><div><span className="a6-kicker">{track.title} · {version(track)}</span>
     <h2 id="a6-title">{initial.momentId ? "Edit passage" : "Add Moment"}</h2></div></div>
-    <div className="a6-moment-times"><label>Time<input aria-label="Moment time" value={start} onChange={e => setStart(e.target.value)} placeholder="0:00.000"/></label><label>End <small>Optional passage</small><input aria-label="Passage end" value={end} onChange={e => setEnd(e.target.value)} placeholder="—"/></label></div>
-    <div className="moment-state-picker" role="group" aria-label="Moment decision">{["keep","change","question","idea"].map(v => <button type="button" key={v} aria-pressed={state === v} className={state === v ? "is-active" : ""} onClick={() => setState(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div>
-    <label className="a6-field">Note<textarea autoFocus rows={3} value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder="What do you hear?"/></label>
+    <div className="a6-moment-times"><label>Time<input aria-label="Moment time" value={start} onChange={e => setStart(e.target.value)} placeholder="0:00.000"/></label><label><span className="a6-field-label">End <small>Optional passage</small></span><input disabled={track.source?.kind!=="local"} aria-label="Passage end" value={end} onChange={e => setEnd(e.target.value)} placeholder="—"/></label></div>
+    <div className="moment-state-picker" role="group" aria-label="Moment decision">{["keep","change","question","idea"].map(v => <button type="button" key={v} data-state={v} aria-pressed={state === v} className={state === v ? "is-active" : ""} onClick={() => setState(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div>
+    <label className="a6-field"><span className="a6-field-label">Note <small>Optional</small></span><textarea rows={3} value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder="What do you hear?"/></label>
     {error && <p role="alert" className="a6-error">{error}</p>}
     <footer className="a6-footer"><button className="a6-quiet" type="button" disabled={busy} onClick={onBack}>Cancel</button>
-      <button className="a6-primary" type="submit" disabled={busy || !text.trim()}>{busy ? "Saving…" : "Save Moment"}</button></footer>
+      <button className="a6-primary" type="submit" disabled={busy || !state}>{busy ? "Saving…" : "Save Moment"}</button></footer>
   </form>;
 }
 
-function Review({ project, onBack, onCompare, onEdit, onDone }) {
-  const [pass, setPass] = useState(null), [queue, setQueue] = useState([]), [error, setError] = useState("");
-  const [busy, setBusy] = useState(false), [follow, setFollow] = useState(false), [text, setText] = useState("");
-  const [playing, setPlaying] = useState(false), [position, setPosition] = useState(0), [loop, setLoop] = useState(false);
-  const [changed,setChanged]=useState(false);
-  const audio = useRef(null);
-  const item = pass?.queue?.[pass.cursor], track = project.tracks.find(t => t.id === item?.trackId);
-  useEffect(() => {
-    let active = true;
-    invoke("get_review", {projectId:project.id}).then(r => {if (active) {setPass(r.pass);setQueue(r.queue);setChanged(r.projectChanged);}})
-      .catch(e => {if (active) setError(errorText(e));});
-    return () => {active = false; audio.current?.pause();};
-  }, [project.id]);
-  useEffect(() => {audio.current?.pause(); setPlaying(false); setPosition(item?.startMs || 0); setFollow(false); setText("");}, [item?.momentId]);
-  async function action(name, index = pass?.cursor, note) {
-    if (!pass) return;
-    setBusy(true);setError("");
-    try {const p = await invoke("review_action", {projectId:project.id, passId:pass.id,index,action:name,text:note || null});setPass(p);return p;}
-    catch(e) {const message=errorText(e);setError(message);if(message.includes("changed")) setPass(p=>({...p,queue:p.queue.map((v,i)=>i===index?{...v,stale:true}:v)}));} finally {setBusy(false);}
-  }
-  async function updateQueue(filter,refresh=false) {
-    setBusy(true);setError("");
-    try {setPass(await invoke("update_review_queue",{projectId:project.id,passId:pass.id,filter,refresh}));if(refresh)setChanged(false);}
-    catch(e){setError(errorText(e));} finally{setBusy(false);}
-  }
-  const visible=(pass?.queue || []).map((r,i)=>({...r,index:i})).filter(r=>{
-    const annotation=r.state==="keep" || r.state==="idea";
-    return pass?.filter==="all" || (pass?.filter==="annotations" ? annotation : !annotation);
-  });
-  const previous=visible.filter(r=>r.index<pass?.cursor).at(-1)?.index;
-  const next=visible.find(r=>r.index>pass?.cursor)?.index;
-  async function start(all) {
-    setBusy(true);setError("");
-    try {setPass(await invoke("start_review", {projectId:project.id,includeAnnotations:all}));}
-    catch(e) {setError(errorText(e));} finally {setBusy(false);}
-  }
-  function bounds() {
-    const start = item?.startMs || 0, end = item?.endMs ?? start;
-    return [Math.max(0,start-2000),Math.min(track?.durationMs || 0,end+(item?.endMs != null ? 2000 : 4000))];
-  }
-  async function play() {
-    const el = audio.current;
-    if (!el) return;
-    if (playing) {el.pause();setPlaying(false);return;}
-    const [s,e] = bounds();
-    if (position < s || position >= e) el.currentTime = s/1000;
-    try {await el.play();setPlaying(true);void action("played");} catch(e) {setError(errorText(e));}
-  }
-  async function decide(name, note) {
-    const p=await action(name,pass.cursor,note);
-    if(p) {
-      await onDone(project.id);
-      if(name!=="followup" && next != null) await action("visit",next);
-      if(name==="followup") {setFollow(false);setText("");}
-    }
-  }
-  async function move(index) {
-    audio.current?.pause();setPlaying(false);
-    await action("visit",index);
-  }
-  async function finish() {
-    audio.current?.pause();setPlaying(false);setBusy(true);
-    try {setPass(await invoke("finish_review",{projectId:project.id,passId:pass.id}));}
-    catch(e) {setError(errorText(e));} finally {setBusy(false);}
-  }
-  async function exportSummary() {
-    const body = summary(pass);
-    try {
-      const path = await save({defaultPath:project.title + " review.md",filters:[{name:"Markdown",extensions:["md"]}]});
-      if (!path) return;
-      await invoke("export_review_summary", {path,body});
-    } catch(e) {setError(errorText(e));}
-  }
-  const [contextStart,contextEnd] = bounds();
-  return <div className="a6-content">
-    <div className="a6-top"><button className="a6-quiet" onClick={onBack}><ArrowLeft size={17}/> Project</button><span>{project.title}</span></div>
-    <div className="a6-heading"><div><h2 id="a6-title">Review</h2>
-      <p>{pass?.status==="active" ? (pass.visited?.length || 0)+" of "+pass.queue.length+" visited · Pinned versions" : "Work through the decisions on your current mixes."}</p></div>
-      {pass?.status === "active" && <div className="a6-tools"><button className="a6-quiet" onClick={onBack} disabled={busy}>Pause review</button><button className="a6-quiet" onClick={finish} disabled={busy}>Finish review</button></div>}</div>
-    {(!pass || pass.status === "finished") && <>
-      {pass?.status === "finished" && <section className="a6-surface"><h3>Review complete</h3><p>{pass.visited?.length || 0} moments visited · {Object.values(pass.outcomes || {}).filter(v=>v==="resolve").length} resolved</p><details className="a6-summary-details"><summary>Show decisions</summary><div className="a6-summary">{pass.queue?.map((r,i)=><p key={r.momentId}><strong>{r.song}</strong> · {time(r.startMs)}<br/>{r.text}<br/><small>{pass.outcomes?.[i] || "Unvisited"}</small></p>)}</div></details>
-        <div className="a6-tools"><button onClick={() => navigator.clipboard.writeText(summary(pass)).catch(e => setError(errorText(e)))}>Copy summary</button><button onClick={exportSummary}>Export Markdown</button></div></section>}
-      <section className="a6-surface"><p>{queue.length} open changes and questions</p>
-        <div className="a6-tools"><button className="a6-primary" disabled={busy || !queue.length} onClick={() => start(false)}>Start review</button>
-          <button disabled={busy} onClick={() => start(true)}>Include annotations</button></div></section></>}
-    {pass?.status === "active" && (item ? <div className="a6-review-grid">
-      <div className="a6-review-sidebar">
-      <label className="a6-field">Show <select value={pass.filter || "decisions"} disabled={busy} onChange={e=>updateQueue(e.target.value)}>
-        <option value="decisions">Changes and questions</option><option value="annotations">Keep and idea</option><option value="all">All moments</option>
-      </select></label>
-      {changed && <p className="a6-status">Project changed <button disabled={busy} onClick={()=>updateQueue(pass.filter || "decisions",true)}>Refresh pass</button></p>}
-      <nav className="a6-review-list" aria-label="Review items">{visible.map((r) => <button key={r.momentId} aria-current={r.index === pass.cursor ? "step" : undefined} onClick={() => move(r.index)} disabled={busy}>
-        <strong>{r.song}</strong><small>{time(r.startMs)} · {pass.outcomes[r.index] || r.state}</small></button>)}</nav>
-      {!visible.length && <p>No moments match this filter.</p>}</div>
-      <section className="a6-surface">
-        <span className="a6-kicker">{pass.cursor + 1} of {pass.queue.length} · {item.version}</span>
-        <h3>{item.song}</h3><p>{item.state} · {time(item.startMs)}{item.endMs != null ? "–" + time(item.endMs) : ""}</p>
-        <p className="a6-review-note">{item.text || "No note added."}</p>
-        {item.timing !== "original" && item.timing !== "confirmed" && <p className="a6-status">Check timing on this version</p>}
-        {item.stale && <p role="alert">This moment changed since the pass began. <button onClick={()=>action("refresh")}>Refresh item</button></p>}
-        {track && !item.unavailable && item.timing !== "outOfRange" ? <>
-          <Wave track={track} position={position} duration={track.durationMs} start={item.startMs} end={item.endMs || item.startMs} onSeek={v => {if(audio.current) audio.current.currentTime=v/1000;setPosition(v);}}/>
-          <audio ref={audio} src={convertFileSrc(track.managedFilePath)} onTimeUpdate={() => {
-            const el=audio.current;if (!el) return; const ms=Math.round(el.currentTime*1000);
-            if(ms >= contextEnd && playing){if(loop){el.currentTime=contextStart/1000;}else{el.pause();setPlaying(false);}}
-            setPosition(ms);
-          }} onEnded={() => setPlaying(false)}/>
-          <div className="a6-tools"><button className="a6-play" onClick={play} aria-label={playing ? "Pause" : "Play passage"}>{playing ? <Pause/> : <Play/>}</button>
-            <button aria-pressed={loop} onClick={() => setLoop(!loop)}><Repeat size={16}/> Loop</button>
-            <button onClick={() => {audio.current?.pause();setPlaying(false);onEdit(track,item);}}>Edit timing</button>
-            {project.tracks.filter(t => group(t) === group(track) && local(t) && t.id !== track.id).length > 0 &&
-              <button onClick={() => {audio.current?.pause();setPlaying(false);onCompare(track, null, item);}}><ArrowsLeftRight size={16}/> Compare</button>}
-          </div>
-        </> : <button onClick={() => track && !item.unavailable ? onEdit(track,item) : action("skip")}>{track && !item.unavailable ? "Correct timing" : "Skip unavailable"}</button>}
-        <div className="a6-tools">{!item.resolved && <button disabled={busy || !track || item.stale || item.unavailable} onClick={() => decide("open")}>Keep open</button>}
-          <button className="a6-primary" disabled={busy || !track || item.stale || item.unavailable} onClick={() => decide(item.resolved ? "open" : "resolve")}><Check size={16}/> {item.resolved ? "Reopen" : "Resolve"}</button>
-          <button disabled={busy || !track || item.stale || item.unavailable} onClick={() => setFollow(!follow)}>Add follow-up</button></div>
-        {follow && <div className="a6-field"><textarea value={text} onChange={e => setText(e.target.value)} placeholder="Follow-up question"/>
-          <button disabled={busy || !text.trim()} onClick={() => decide("followup",text)}>Save follow-up</button></div>}
-      </section>
-      <div className="a6-footer"><button disabled={busy || previous == null} onClick={() => move(previous)}>Previous</button>
-        <button disabled={busy || next == null} onClick={() => move(next)}>Next</button></div>
-    </div> : <section className="a6-surface"><p>No open decisions in this pass.</p><button onClick={finish}>Finish review</button></section>)}
-    {error && <p role="alert" className="a6-error">{error}</p>}
-  </div>;
-}
 
 export function AlphaWorkspace({ inline = false, mode, project, projects, track, other, passage, paths, originGroup, onClose, onReload, onPromote }) {
   const [stack, setStack] = useState([]), [view, setView] = useState({mode,track,other,passage});
@@ -409,10 +288,10 @@ export function AlphaWorkspace({ inline = false, mode, project, projects, track,
   }, [notice]);
   const currentProject = projects.find(p => p.id === project.id) || project;
   function push(next) {setStack(s => [...s,view]);setView(next);}
-  function back() {
+  function back(options) {
     if (busyRef.current) return;
     if (stack.length) {setView(stack.at(-1));setStack(s => s.slice(0,-1));}
-    else onClose();
+    else onClose(options);
   }
   function compare(a,b,p) {
     const candidates = currentProject.tracks.filter(t => group(t) === group(a) && local(t) && t.id !== a.id);
@@ -429,7 +308,7 @@ export function AlphaWorkspace({ inline = false, mode, project, projects, track,
   return <Frame titleId="a6-title" onClose={back} className={"a6-dialog a6-" + view.mode} dismissOnBackdrop={false}>
     {view.mode === "compare" && <Compare key={view.track.id+view.other.id} project={currentProject} initialA={liveTrack} initialB={liveOther}
       passage={view.passage} onBack={back} onPromote={promote} onMoment={(t,s,e) => edit(t,{startMs:s,endMs:e})}/>}
-    {view.mode === "review" && <Review project={currentProject} onBack={back} onCompare={compare} onEdit={edit} onDone={onReload}/>}
+    {view.mode === "review" && <Review Wave={Wave} project={currentProject} onBack={back} onCompare={compare} onEdit={edit} onDone={onReload}/>}
     {view.mode === "edit" && <PassageEditor project={currentProject} track={liveTrack} initial={view.passage} onDone={() => onReload(currentProject.id)} onBack={back}/>}
     {notice && <p className="a6-status a6-workspace-notice" role="status">{notice}</p>}
   </Frame>;
