@@ -19,7 +19,7 @@ function VersionDemo() {
   return (
     <div className="onboarding-demo onboarding-compare-demo">
       <div className="onboarding-demo-heading">
-        <div><span>Silent preview</span><strong>Compare versions</strong></div>
+        <div><strong>Compare versions</strong></div>
       </div>
       <div className="onboarding-compare-pair">{demoVersions.map(({name},index)=><div key={name} className={versionIndex===index?"is-selected":""}><small>{index?"B":"A"}</small><strong>{name}</strong></div>)}</div>
       <div className="onboarding-compare-transport"><div className="onboarding-versions" role="group" aria-label="Demo A/B switching">{["A","B"].map((name,index)=><button key={name} type="button" aria-pressed={versionIndex===index} onClick={()=>setVersionIndex(index)}>{name}</button>)}</div><button className="demo-play" type="button" aria-label={playing?"Pause preview":"Play silent preview"} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause weight="fill" size={16}/>:<Play weight="fill" size={16}/>}</button><span>{time} / 2:00</span></div>
@@ -31,7 +31,6 @@ function VersionDemo() {
         </div>
         <input type="range" min="0" max="100" value={position} aria-label="Demo playback position" aria-valuetext={time} onChange={(event) => setPosition(Number(event.target.value))} />
       </div>
-      <p className="onboarding-compare-caption">Switch versions. Keep your place.</p>
     </div>
   );
 }
@@ -92,7 +91,6 @@ export function Onboarding({ onClose, onEnter }) {
           <h2 id="welcome-title" ref={headingRef} tabIndex={-1}>{page.title}</h2>
           <p>{page.description}</p>
           {isFirstPage && <div className="onboarding-alpha"><span>Alpha</span><p>OPAL is still in development. Your feedback helps shape what comes next.</p></div>}
-          {pageIndex === 1 && <p className="onboarding-demo-note">This demo doesn’t change your library.</p>}
           {isLastPage && <p className="onboarding-signature">— <strong>packrunnersaif</strong></p>}
         </div>
         <div className="onboarding-visual">
