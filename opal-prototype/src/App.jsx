@@ -1,3 +1,4 @@
+import { MetadataEditor } from "./MetadataEditor.jsx";
 import { carouselSlots } from "./carousel-slots.js";
 import { CarouselEmptySleeve, EmptyProjectCarousel } from "./CarouselEmptySleeves.jsx";
 import { DEFAULT_COVER_ARTWORK } from "./appearance/default-cover.js";
@@ -718,7 +719,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     try {
       mediaSession.metadata = new MediaMetadata({
         title: displayTrack.title,
-        artist: "OPAL",
+        artist: displayTrack.artist || displayProject.artist || "OPAL",
         album: displayProject.title,
         artwork: displayProject.artwork ? [{ src: displayProject.artwork, sizes: "512x512", type: "image/png" }] : [],
       });
@@ -1766,34 +1767,36 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     }
   }
 
-  async function updateProject(title, description) {
+  async function updateProject(title, description, artist) {
     if (!selectedProject || !isTauri()) {
       setError("Open the native OPAL app to edit the local library.");
       return;
     }
     try {
-      await invoke("updateProject", { projectId: selectedProject.id, title, description });
+      await invoke("updateProject", { projectId: selectedProject.id, title, description, artist });
       await reloadProjects(selectedProject.id);
       setEditOpen(false);
       setError("");
     } catch (updateError) {
       setError(String(updateError));
+      throw updateError;
     }
   }
 
-  async function renameTrack(trackId, title) {
+  async function renameTrack(trackId, title, artist) {
     if (!selectedProject || !isTauri()) {
       setError("Open the native OPAL app to edit the local library.");
       return;
     }
     try {
-      await invoke("updateTrackTitle", { projectId: selectedProject.id, trackId, title });
+      await invoke("updateTrackTitle", { projectId: selectedProject.id, trackId, title, artist: artist ?? null });
       const refreshed = await reloadProjects(selectedProject.id);
       const nextProject = refreshed.find((project) => project.id === selectedProject.id);
       if (nextProject) updatePlayingQueue(nextProject);
       setError("");
     } catch (renameError) {
       setError(String(renameError));
+      throw renameError;
     }
   }
 
@@ -2927,7 +2930,7 @@ function LibraryGrid({ projects, selectedId, dropTargetKey, query, trackMatches,
           </div>
           <div className="project-card-meta">
             <button className="project-card-title" type="button" onClick={openProject}>{project.title}</button>
-            <div className="project-card-subline"><span>{project.count} {project.count === 1 ? "track" : "tracks"}</span><span>{project.duration}</span></div>
+            <div className="project-card-subline"><span>{project.artist?.trim() || `${project.count} ${project.count === 1 ? "track" : "tracks"}`}</span><span>{project.duration}</span></div>
           </div>
         </article>;
       })}
@@ -3227,7 +3230,7 @@ function ProjectCarousel({ projects, selectedId, dropTargetKey, trackMatches, on
                     <div className="sleeve-meta">
                       <strong>{project.title}</strong>
                       <div className="library-sleeve-detail">
-                        <small>{`${project.count} ${project.count === 1 ? "track" : "tracks"}`}</small>
+                        <small title={project.artist || undefined}>{project.artist?.trim() || `${project.count} ${project.count === 1 ? "track" : "tracks"}`}</small>
                       </div>
                       {isSelected && <div className="library-carousel-action-group" role="group" aria-label="Project actions" data-window-drag-ignore onPointerDown={stopActionGesture} onMouseDown={stopActionGesture} onClick={stopActionGesture}>
                         <button className="library-sleeve-track-toggle sleeve-secondary sleeve-notes-action" type="button" aria-label="Notes" aria-haspopup="dialog" aria-expanded={notesOpen} onClick={(event) => {
@@ -3380,6 +3383,7 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
     [baseGroups, trackSortMode, sortDirection],
   );
 
+  const [editingTrack, setEditingTrack] = useState(null);
   const [editingGroupId, setEditingGroupId] = useState("");
   const [editingTitle, setEditingTitle] = useState("");
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -3484,8 +3488,7 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
   }, [projectActionsOpen]);
 
   function startEditing(group) {
-    setEditingGroupId(group.id);
-    setEditingTitle(group.title);
+    setEditingTrack(group.current);
   }
 
   async function finishEditing(group) {
@@ -3551,6 +3554,7 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
     action();
   }
   return <section className="project-screen project-detail-screen view-stack" onKeyDown={selectionKeys}>
+    {editingTrack && <MetadataEditor kind="track" context={project.title} title={editingTrack.title} artist={editingTrack.artist} onClose={() => setEditingTrack(null)} onSave={(title,artist) => onRenameTrack(editingTrack.id,title,artist)}/>}
     <div className="project-topline">
       <button className="back-action" type="button" onClick={onBack}><ArrowLeft size={16} />{returnLayout === "grid" ? "Grid" : "Carousel"}</button>
     </div>
@@ -3981,8 +3985,6 @@ function TrackMenu({ group, onRename, onAddVersion, onNotes, onInfo, onRemove, o
     {onSelectionAction && <>
       <button type="button" role="menuitem" aria-expanded={choosingProject} onClick={() => setChoosingProject(value => !value)}><FolderOpen size={14} />Move to project<CaretDown size={12} /></button>
       {choosingProject && <div className="track-move-destinations">{projects.length ? projects.map(item => <button key={item.id} type="button" role="menuitem" onClick={() => onSelectionAction(selectionIds, item.id)} title={item.title}>{item.title}</button>) : <span>Create another project first</span>}</div>}
-      <button type="button" role="menuitem" onClick={() => onSelectionReorder(selectionIds, "top")}><CaretLeft size={14} style={{ transform: "rotate(90deg)" }} />Move to top</button>
-      <button type="button" role="menuitem" onClick={() => onSelectionReorder(selectionIds, "bottom")}><CaretDown size={14} />Move to bottom</button>
       <span className="project-menu-divider" />
     </>}
     {!multiple && <>
@@ -3990,7 +3992,7 @@ function TrackMenu({ group, onRename, onAddVersion, onNotes, onInfo, onRemove, o
     {onInfo && <button type="button" role="menuitem" onClick={onInfo}><Info size={14} />Track details</button>}
     <span className="project-menu-divider" aria-hidden="true" />
     {onAddVersion && <button type="button" role="menuitem" onClick={onAddVersion}><Plus size={14} />Add bounce</button>}
-    <button type="button" role="menuitem" onClick={onRename}><NotePencil size={14} />Rename track</button>
+    <button type="button" role="menuitem" onClick={onRename}><NotePencil size={14} />Edit track</button>
     <span className="project-menu-divider" aria-hidden="true" />
     </>}
     <button type="button" className="track-menu-danger" role="menuitem" onClick={multiple ? () => onSelectionAction(selectionIds, null) : onRemove}><Trash size={14} />{multiple ? `Remove ${selectionIds.length} tracks` : "Remove track"}</button>
@@ -4410,6 +4412,7 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
           <button type="button" aria-label="Increase BPM" disabled={Number(tags.bpm || 120) >= 999} onClick={() => adjustTempo(1)}><Plus size={18} /></button>
         </div>}
       </div>
+      {(track.artist || project.artist) && <p className="track-artist-credit">{track.artist || project.artist}</p>}
       <p className="track-audio-summary">{technicalFacts.map((value, index) => <span key={index}>{value}</span>)}</p>
     </header>
     <div className="track-details-playback">
@@ -4514,10 +4517,8 @@ function CreateProjectPrompt({ onClose, onCreate }) {
   );
 }
 
-function ProjectEditorPrompt({ project, onClose, onSave }) {
-  const [title, setTitle] = useState(project.title);
-  const [description, setDescription] = useState(project.description);
-  return <DialogFrame titleId="edit-title" onClose={onClose}><button className="modal-close" type="button" onClick={onClose} aria-label="Close project editor"><X size={18} /></button><h2 id="edit-title">Edit project</h2><form onSubmit={(event) => { event.preventDefault(); onSave(title, description); }}><div className="modal-field"><label htmlFor="edit-project-title">Title</label><input id="edit-project-title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} required /></div><div className="modal-field"><label htmlFor="edit-project-description">Description</label><textarea id="edit-project-description" value={description} onChange={(event) => setDescription(event.target.value)} /></div><button className="button button-primary modal-cta" type="submit">Save <CloudCheck size={14} /></button></form></DialogFrame>;
+function ProjectEditorPrompt({project,onClose,onSave}) {
+  return <MetadataEditor kind="project" title={project.title} artist={project.artist} description={project.description} onClose={onClose} onSave={(title,artist,description)=>onSave(title,description,artist)}/>;
 }
 
 function AddTracksPrompt({ project, onClose, onChooseFiles, onAppleMusic }) {

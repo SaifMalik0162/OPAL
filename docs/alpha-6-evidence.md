@@ -1,5 +1,9 @@
 # Alpha 6 implementation evidence
 
+## Metadata and editor updates
+
+Added optional project and song artist fields in schema 13. The migration test covers an existing schema 12 library and repeat initialization. The backup/restore test now includes both artist fields. Full verification passed 67 JavaScript and 57 Rust tests. Native QA launched with the migrated library, and the project editor was visually inspected. Track actions now use Edit track and omit move-to-top/bottom commands. Project cards fall back to track counts when artist is empty. Compare confirmations have inset padding to prevent clipping. The project description can resize between 72 px and the smaller of 160 px or 25 percent of the viewport, with internal scrolling. The final QA bundle built and reopened.
+
 ## Revised scope after native feedback
 
 The current build keeps Compare and brings Review into Notes & Moments. Bounce Inbox and Bounce recovery have been removed from the UI and native command surface. Ordinary file imports use the existing import path and the selected project. Existing database tables remain readable for compatibility.

@@ -407,7 +407,7 @@ export function AlphaWorkspace({ inline = false, mode, project, projects, track,
       passage={view.passage} onBack={back} onPromote={promote} onMoment={(t,s,e) => edit(t,{startMs:s,endMs:e})}/>}
     {view.mode === "review" && <Review project={currentProject} onBack={back} onCompare={compare} onEdit={edit} onDone={onReload}/>}
     {view.mode === "edit" && <PassageEditor project={currentProject} track={liveTrack} initial={view.passage} onDone={() => onReload(currentProject.id)} onBack={back}/>}
-    {notice && <p className="a6-status" role="status">{notice}</p>}
+    {notice && <p className="a6-status a6-workspace-notice" role="status">{notice}</p>}
   </Frame>;
 }
 

@@ -35,7 +35,7 @@ mod dev_fixtures;
 pub use dev_fixtures::generate_fixture_libraries;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const DATABASE_VERSION: i64 = 12;
+const DATABASE_VERSION: i64 = 13;
 const BUILD_COMMIT: &str = match option_env!("OPAL_BUILD_COMMIT") {
     Some(commit) => commit,
     None => "unknown",
@@ -91,6 +91,7 @@ impl<'a> Drop for ImportGuard<'a> {
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct TrackDto {
+    artist: String,
     id: String,
     project_id: String,
     group_id: String,
@@ -280,6 +281,7 @@ struct CapsuleSummaryDto {
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct ProjectDto {
+    artist: String,
     id: String,
     title: String,
     description: String,
@@ -1044,6 +1046,9 @@ fn initialise_database(path: &Path) -> Result<(), String> {
     if version == 10 || version == 11 {
         transaction.execute_batch(alpha_six::JOURNAL_MIGRATION).map_err(|e| format!("Could not migrate Alpha 6 import journal: {e}"))?;
     }
+    if version <= 12 {
+        transaction.execute_batch("ALTER TABLE projects ADD COLUMN artist TEXT NOT NULL DEFAULT ''; ALTER TABLE track_groups ADD COLUMN artist TEXT NOT NULL DEFAULT ''; PRAGMA user_version=13;").map_err(|e| format!("Could not add artist details: {e}"))?;
+    }
     transaction.commit().map_err(|e| e.to_string())?;
     database_integrity(&connection)?;
     Ok(())
@@ -1350,6 +1355,7 @@ fn track_from_row(row: &rusqlite::Row<'_>, roots: &StorageRoots) -> rusqlite::Re
         _ => TrackSource::Local,
     };
     Ok(TrackDto {
+        artist: row.get(24)?,
         id: row.get(0)?,
         project_id: row.get(1)?,
         title: row.get(3)?,
@@ -1526,7 +1532,8 @@ fn load_project(
                 t.provider_url,
                 t.provider_storefront,
                 t.provider_artist_name,
-                t.provider_artwork_url
+                t.provider_artwork_url,
+                COALESCE(g.artist, '')
              FROM tracks t
              LEFT JOIN track_groups g ON g.id = t.group_id
              WHERE t.project_id = ?1
@@ -1563,6 +1570,7 @@ fn load_project(
         .map(|reference| roots.root.join(reference))
         .filter(|path| path.is_file());
     Ok(ProjectDto {
+        artist: connection.query_row("SELECT artist FROM projects WHERE id=?1", [project_id], |r| r.get(0)).map_err(|e| e.to_string())?,
         id: project.0,
         title: project.1,
         description: project.2,
@@ -3251,7 +3259,9 @@ fn update_project(
     project_id: String,
     title: String,
     description: String,
+    artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    if artist.as_ref().is_some_and(|a| a.chars().count() > 200) {return Err("Keep the artist name within 200 characters.".into());}
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let title = title.trim().to_string();
@@ -3261,8 +3271,8 @@ fn update_project(
     let connection = open_database(&roots.db_path)?;
     let changed = connection
         .execute(
-            "UPDATE projects SET title = ?1, description = ?2, updated_at = ?3 WHERE id = ?4",
-            params![title, description, now_ms(), project_id],
+            "UPDATE projects SET title = ?1, description = ?2, updated_at = ?3, artist = COALESCE(?5, artist) WHERE id = ?4",
+            params![title, description, now_ms(), project_id, artist.map(|a| a.trim().to_string())],
         )
         .map_err(|error| format!("Could not update project: {error}"))?;
     if changed == 0 {
@@ -3277,7 +3287,9 @@ fn update_track_title(
     project_id: String,
     track_id: String,
     title: String,
+    artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    if title.chars().count() > 300 || artist.as_ref().is_some_and(|a| a.chars().count() > 200) {return Err("Track details are too long.".into());}
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let title = title.trim().to_string();
@@ -3296,8 +3308,8 @@ fn update_track_title(
     let group_id = group_id.ok_or_else(|| "Track no longer exists in this project.".to_string())?;
     let changed = connection
         .execute(
-            "UPDATE track_groups SET title = ?1 WHERE id = ?2 AND project_id = ?3",
-            params![title, group_id, project_id],
+            "UPDATE track_groups SET title = ?1, artist = COALESCE(?4, artist) WHERE id = ?2 AND project_id = ?3",
+            params![title, group_id, project_id, artist.map(|a| a.trim().to_string())],
         )
         .map_err(|error| format!("Could not rename track: {error}"))?;
     if changed == 0 {
@@ -4530,6 +4542,7 @@ fn import_audio_files_inner(
             format!("Bounce {}", version_position + 1)
         };
         let track = TrackDto {
+            artist: String::new(),
             id: track_id.clone(),
             project_id: project_id.clone(),
             group_id: group_id.clone(),
@@ -6228,7 +6241,7 @@ mod tests {
                 connection.execute_batch("DROP TRIGGER bounce_note; DROP TRIGGER carry_passage;
                     DROP TABLE moment_passages; DROP TABLE comparison_settings;
                     DROP TABLE loudness_cache; DROP TABLE bounce_items; DROP TABLE review_passes;
-                    ALTER TABLE tracks DROP COLUMN change_note;").expect("remove Alpha 6 additions from older fixture");
+                    ALTER TABLE tracks DROP COLUMN change_note; ALTER TABLE projects DROP COLUMN artist; ALTER TABLE track_groups DROP COLUMN artist;").expect("remove Alpha 6 additions from older fixture");
                 if source_version < 9 {
                     connection
                         .execute_batch("ALTER TABLE tracks DROP COLUMN original_file_name;")
@@ -6984,6 +6997,7 @@ mod tests {
             let managed_ref = format!("audio/p/{track_id}.wav");
             let managed_path = roots.root.join(&managed_ref);
             let track = TrackDto {
+            artist: String::new(),
                 id: track_id.clone(),
                 project_id: "p".to_string(),
                 group_id: track_id.clone(),
@@ -7224,13 +7238,36 @@ mod tests {
     }
 
     #[test]
+    fn artist_migration_preserves_old_library_and_loads_group_credits() {
+        let directory = tempdir().unwrap();
+        let roots = test_roots(directory.path());
+        seed_full_library(&roots);
+        let c = open_database(&roots.db_path).unwrap();
+        c.execute_batch("ALTER TABLE projects DROP COLUMN artist; ALTER TABLE track_groups DROP COLUMN artist; PRAGMA user_version=12;").unwrap();
+        drop(c);
+        initialise_database(&roots.db_path).unwrap();
+        initialise_database(&roots.db_path).unwrap();
+        let c = open_database(&roots.db_path).unwrap();
+        let project = load_project(&c, &roots, "p").unwrap();
+        assert_eq!(project.artist, "");
+        assert!(project.tracks.iter().all(|t| t.artist.is_empty()));
+        c.execute_batch("UPDATE projects SET artist='Project artist' WHERE id='p'; UPDATE track_groups SET artist='Track artist' WHERE id='g1';").unwrap();
+        let project = load_project(&c, &roots, "p").unwrap();
+        assert_eq!(project.artist, "Project artist");
+        assert!(project.tracks.iter().filter(|t| t.group_id == "g1").all(|t| t.artist == "Track artist"));
+        assert!(project.tracks.iter().filter(|t| t.group_id == "g2").all(|t| t.artist.is_empty()));
+    }
+
+    #[test]
     fn alpha_six_backup_restores_workspace_state() {
         let source = tempdir().unwrap();
         let roots = test_roots(source.path());
         seed_full_library(&roots);
         let connection = open_database(&roots.db_path).unwrap();
         connection.execute_batch(
-            "UPDATE tracks SET change_note='Lower vocal' WHERE id='t2';
+            "UPDATE projects SET artist='Project artist' WHERE id='p';
+             UPDATE track_groups SET artist='Track artist' WHERE id='g1';
+             UPDATE tracks SET change_note='Lower vocal' WHERE id='t2';
              INSERT INTO comparison_settings(project_id,a_id,b_id,settings)
              VALUES('p','t1','t2','{\"offsetMs\":250}');
              INSERT INTO moment_passages(moment_id,end_ms,timing) VALUES('m1',3000,'original');
@@ -7250,6 +7287,8 @@ mod tests {
         let restored = open_database(&live_roots.db_path).unwrap();
         database_integrity(&restored).unwrap();
         for (sql, expected) in [
+            ("SELECT artist FROM projects WHERE id='p'", "Project artist"),
+            ("SELECT artist FROM track_groups WHERE id='g1'", "Track artist"),
             ("SELECT change_note FROM tracks WHERE id='t2'", "Lower vocal"),
             ("SELECT settings FROM comparison_settings WHERE a_id='t1'", "{\"offsetMs\":250}"),
             ("SELECT CAST(end_ms AS TEXT) FROM moment_passages WHERE moment_id='m1'", "3000"),
