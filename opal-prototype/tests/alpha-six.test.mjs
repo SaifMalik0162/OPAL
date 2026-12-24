@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {overlap,gains,summary} from "../src/alpha-six/logic.js";
+import {overlap,gains,summary,formatTimecode,parseTimecode} from "../src/alpha-six/logic.js";
 
 test("comparison maps positive and negative offsets and rejects disjoint audio", () => {
   assert.deepEqual(overlap(10000,12000,2000),{start:0,end:10000});
@@ -17,4 +17,11 @@ test("matching attenuates both sides and respects peak headroom", () => {
 test("summary distinguishes unvisited from resolved", () => {
   const result=summary({queue:[{song:"A",version:"V1",startMs:60000,text:"Vocal"},{song:"B",version:"V2",startMs:0,state:"change"}],outcomes:{0:"resolve"}});
   assert.match(result,/1 of 2/);assert.match(result,/1:00 · A \/ V1 · resolve/);assert.match(result,/unvisited/);
+});
+
+test("passage timecodes preserve milliseconds and reject ambiguous or invalid input", () => {
+  for (const ms of [0,1,999,60000,10274,3600000]) assert.equal(parseTimecode(formatTimecode(ms)),ms);
+  assert.equal(parseTimecode("1:24.5"),84500);
+  assert.equal(parseTimecode("0:10.274"),10274);
+  for (const value of ["10274","1:60","-1:02","0:2","0:10.1234","NaN",""]) assert.equal(parseTimecode(value),null);
 });

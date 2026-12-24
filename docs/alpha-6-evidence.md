@@ -1,5 +1,11 @@
 # Alpha 6 implementation evidence
 
+## Console and credit polish
+
+Removed the Compare shortcut footer, added a pill waveform and stronger selected states, and replaced raw millisecond passage fields with validated timecodes. Start and End each use a compact capsule with a playhead action. Timing uses one stepper. Native screenshots confirmed both adjustment rows fit compactly. The JavaScript suite passed 68 tests, including timecode parsing and invalid input. The QA app rebuilt and launched.
+
+Track actions group Track workspace with Edit track and Open notes with Add version. Track and carousel preview subtitles show artist plus version, using the project artist when a track artist is empty. The project header shows the optional artist beneath the count and duration and omits the year. Native inspection confirmed the saved project credit on the carousel, in the project header, and beneath track titles.
+
 ## Metadata and editor updates
 
 Added optional project and song artist fields in schema 13. The migration test covers an existing schema 12 library and repeat initialization. The backup/restore test now includes both artist fields. Full verification passed 67 JavaScript and 57 Rust tests. Native QA launched with the migrated library, and the project editor was visually inspected. Track actions now use Edit track and omit move-to-top/bottom commands. Project cards fall back to track counts when artist is empty. Compare confirmations have inset padding to prevent clipping. The project description can resize between 72 px and the smaller of 160 px or 25 percent of the viewport, with internal scrolling. The final QA bundle built and reopened.

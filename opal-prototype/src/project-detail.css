@@ -420,3 +420,5 @@
 }
 .project-detail-screen .track-number .track-selection-mark svg { opacity: 1; }
 .track-selection-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+
+.project-header .project-heading-copy .project-artist-credit { margin: 7px 0 0; color: var(--ivory); opacity: .82; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }

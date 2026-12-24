@@ -41,7 +41,7 @@ export function CarouselTrackPreview({ id, project, tracks, flipped, onPlayTrack
             </span>
             <span className="projects-preview-track-copy">
               <strong title={track.title}>{track.title}</strong>
-              <small>{isAppleMusic ? <><AppleLogo size={10} weight="fill" /> Apple Music · {track.source.artistName}</> : isSpotify ? <><SpotifyLogo size={10} weight="fill" /> Spotify · external playback</> : track.versionName}</small>
+              <small>{isAppleMusic ? <><AppleLogo size={10} weight="fill" /> Apple Music · {track.artist || project.artist || track.source.artistName}</> : isSpotify ? <><SpotifyLogo size={10} weight="fill" /> Spotify · external playback</> : [track.artist || project.artist, track.versionName].filter(Boolean).join(" · ")}</small>
             </span>
             <span className="projects-preview-duration">{track.duration && track.duration !== "0:00" ? track.duration : ""}</span>
           </button>

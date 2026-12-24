@@ -200,3 +200,40 @@
 
 .track-details-dialog .track-details-compare,
 .track-details-dialog .track-details-done { width: 100%; }
+
+/* Small adjustment strips stay with the transport without stretching the console. */
+.a6-compare .a6-wave { border-radius: 999px; }
+.a6-compare .a6-adjustments {
+  display: flex; justify-content: center; align-items: center; gap: 9px; flex-wrap: wrap;
+  align-self: center; max-width: 100%; padding: 0; border: 0; background: transparent;
+}
+.a6-boundary-control, .a6-timing-stepper {
+  display: flex; align-items: center; gap: 2px; padding: 3px 5px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--surface-deep);
+}
+.a6-timecode-field { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; padding-left: 7px; white-space: nowrap; }
+.a6-compare .a6-adjustments .a6-timecode-field input:not([type=range]):not([type=checkbox]),
+.a6-compare .a6-adjustments .a6-offset-field input:not([type=range]):not([type=checkbox]) {
+  box-sizing: border-box; width: 88px; min-width: 0; max-width: 88px; height: 28px;
+  padding: 3px 5px; border: 0; border-radius: 99px; background: transparent;
+  font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; color: var(--ivory);
+}
+.a6-compare .a6-adjustments .a6-playhead-set,
+.a6-compare .a6-adjustments .a6-adjustment-reset {
+  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  min-height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted);
+}
+.a6-compare .a6-adjustments button:hover:not(:disabled) { background: var(--accent-wash); color: var(--ivory); }
+.a6-adjustment-caption { color: var(--muted); font-size: 11px; margin-right: 3px; }
+.a6-offset-field { display: flex; align-items: center; gap: 0; color: var(--muted); font-size: 10px; padding-right: 5px; }
+.a6-compare .a6-adjustments .a6-offset-field input:not([type=range]):not([type=checkbox]) { width: 62px; max-width: 62px; appearance: textfield; }
+.a6-offset-field input::-webkit-inner-spin-button, .a6-offset-field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.a6-compare .a6-timing-stepper > button { font-size: 11px; min-height: 28px; height: 28px; padding: 3px 8px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); }
+.a6-compare .a6-tools button[aria-pressed="true"],
+.a6-compare .a6-tools button[aria-expanded="true"],
+.a6-compare .a6-segment button[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--accent-gloss), var(--accent)); color: var(--accent-foreground);
+  border-color: var(--accent); box-shadow: 0 2px 10px var(--accent-wash), inset 0 1px color-mix(in srgb, white 28%, transparent);
+}
+.a6-compare .a6-version.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-outline); background: linear-gradient(135deg,var(--accent-wash),var(--surface-raised)); }
+.a6-compare .a6-version.selected .a6-kicker { color: var(--ivory); }

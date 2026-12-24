@@ -33,3 +33,15 @@ export function summary(pass) {
   }
   return lines.join("\n");
 }
+
+export function formatTimecode(ms) {
+  const value = Math.max(0, Math.round(Number(ms) || 0));
+  return time(value) + "." + String(value % 1000).padStart(3, "0");
+}
+export function parseTimecode(value) {
+  const text = String(value).trim();
+  const match = /^(\d+):([0-5]\d)(?:\.(\d{1,3}))?$/.exec(text);
+  if (!match) return null;
+  const ms = Number(match[1]) * 60000 + Number(match[2]) * 1000 + Number((match[3] || "").padEnd(3,"0"));
+  return Number.isSafeInteger(ms) ? ms : null;
+}

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ArrowsLeftRight, Check, Headphones, Pause, Play, Repeat, Waveform, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowCounterClockwise, CrosshairSimple, ArrowsLeftRight, Check, Headphones, Pause, Play, Repeat, Waveform, X } from "@phosphor-icons/react";
 import { DialogFrame } from "../DialogFrame.jsx";
 import { useWaveform } from "../player/useWaveform.js";
 import { WaveformLayer } from "../player/WaveformLayer.jsx";
-import { clamp, gains, overlap, summary, time } from "./logic.js";
+import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
 import "./alpha-six.css";
 
 const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
@@ -39,12 +39,24 @@ function Wave({ track, position, duration, start, end, onSeek }) {
     <input type="range" aria-label="Playback position" min="0" max={Math.max(1, duration)} value={clamp(position, 0, Math.max(1, duration))} onChange={e => onSeek(+e.target.value)}/>
   </div>;
 }
+function TimecodeField({label,value,onChange,onError}) {
+  const [draft,setDraft] = useState(formatTimecode(value));
+  useEffect(()=>setDraft(formatTimecode(value)),[value]);
+  function commit() {
+    const parsed = parseTimecode(draft);
+    if(parsed == null){onError("Enter time as minutes:seconds, such as 1:24.500.");return;}
+    onChange(parsed);
+  }
+  return <label className="a6-timecode-field"><span>{label}</span><input aria-label={label+" time"} value={draft} spellCheck={false} onChange={e=>setDraft(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}}}/></label>;
+}
+
 function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMoment }) {
   const candidates = project.tracks.filter(t => group(t) === group(initialA) && local(t));
   const [aid, setA] = useState(initialA.id), [bid, setB] = useState(initialB.id);
   const a = candidates.find(t => t.id === aid), b = candidates.find(t => t.id === bid);
   const [offset, setOffset] = useState(0), [start, setStart] = useState(null), [end, setEnd] = useState(null);
   const [loop, setLoop] = useState(false), [match, setMatch] = useState(false), [timing, setTiming] = useState(false);
+  const [passageOpen,setPassageOpen] = useState(false);
   const [side, setSide] = useState(0), [position, setPosition] = useState(passage?.startMs || 0);
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
   const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
@@ -184,7 +196,9 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     pos.current = clamp(pos.current, r.start, Math.max(r.start, r.end)); setPosition(pos.current);
   }
   function setBoundary(which, value) {
-    const n = clamp(Math.round(value), bounds.start, bounds.end);
+    if(value < bounds.start || value > bounds.end){setError("Choose a time within the shared audio.");return;}
+    const n = Math.round(value);
+    setError("");
     if (which === "start") {setStart(n); if (end != null && end - n < 250) {setEnd(null); setLoop(false);}}
     else {if (start == null || n - start < 250) {setError("Set a start at least 250 ms before the end."); return;} setEnd(n); setError("");}
   }
@@ -209,19 +223,30 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
       <Wave track={active} position={position + (side ? offset : 0)} duration={active.durationMs}
         start={start == null ? 0 : start + (side ? offset : 0)} end={end == null ? 0 : end + (side ? offset : 0)}
         onSeek={v => void playSide(side, v - (side ? offset : 0), playing)}/>
-      <div className="a6-tools"><button onClick={() => setBoundary("start", pos.current)}>Set start</button>
-        <button onClick={() => setBoundary("end", pos.current)}>Set end</button>
+      <div className="a6-tools">
+        <button aria-expanded={passageOpen} onClick={() => {setPassageOpen(!passageOpen);setTiming(false);}}>{start != null && end != null ? time(start)+"–"+time(end) : "Passage"}</button>
         <button disabled={start == null || end == null} aria-pressed={loop} onClick={() => setLoop(!loop)}><Repeat size={16}/> Loop</button>
-        {(start != null || end != null) && <button onClick={() => {setStart(null);setEnd(null);setLoop(false);}}>Clear</button>}
         <button disabled={analyzing || !currentGains} aria-pressed={match} onClick={() => setMatch(!match)}>{analyzing ? "Measuring loudness…" : "Match loudness"}</button>
-        <button aria-expanded={timing} onClick={() => setTiming(!timing)}>Timing</button></div>
-      {timing && <label className="a6-field">B offset in milliseconds <input type="number" value={offset} onChange={e => changeOffset(e.target.value)}/><small>Positive values play B later in its file.</small></label>}
-      {start != null && <div className="a6-tools"><label>Start <input type="number" min={bounds.start} max={bounds.end} value={start} onChange={e => setBoundary("start", +e.target.value)}/></label>
-        {end != null && <label>End <input type="number" min={start + 250} max={bounds.end} value={end} onChange={e => setBoundary("end", +e.target.value)}/></label>}</div>}
+        <button aria-expanded={timing} onClick={() => {setTiming(!timing);setPassageOpen(false);}}>Timing{offset ? " · "+(offset>0?"+":"")+offset+" ms" : ""}</button>
+      </div>
+      {passageOpen && <div className="a6-adjustments" role="group" aria-label="Passage boundaries">
+        <div className="a6-boundary-control"><TimecodeField label="Start" value={start ?? bounds.start} onChange={v => setBoundary("start", v)} onError={setError}/>
+        <button className="a6-playhead-set" aria-label="Set start at playhead" title="Set passage start to the playhead" onClick={() => setBoundary("start", pos.current)}><CrosshairSimple size={14}/></button></div>
+        <div className="a6-boundary-control"><TimecodeField label="End" value={end ?? bounds.end} onChange={v => {if(start==null)setStart(bounds.start);const n=clamp(v,bounds.start,bounds.end);if(n-(start??bounds.start)<250){setError("Choose a passage at least 0.25 seconds long.");return;}setEnd(n);setError("");}} onError={setError}/>
+        <button className="a6-playhead-set" aria-label="Set end at playhead" title="Set passage end to the playhead" onClick={() => {if(start==null){setStart(bounds.start);if(pos.current-bounds.start>=250){setEnd(Math.round(pos.current));setError("");}else setError("Move the playhead past the start first.");}else setBoundary("end",pos.current);}}><CrosshairSimple size={14}/></button></div>
+        <button className="a6-adjustment-reset" aria-label="Reset passage" title="Reset passage" disabled={start==null && end==null} onClick={() => {setStart(null);setEnd(null);setLoop(false);setError("");}}><ArrowCounterClockwise size={14}/></button>
+      </div>}
+      {timing && <div className="a6-adjustments" role="group" aria-label="Timing offset">
+        <span className="a6-adjustment-caption" title="Positive values start later in B’s file. Negative values start earlier.">B offset</span>
+        <div className="a6-timing-stepper"><button aria-label="Move B back 10 milliseconds" onClick={() => changeOffset(offset-10)}>−10</button>
+        <label className="a6-offset-field"><input aria-label="B offset in milliseconds" type="number" step="10" value={offset} onChange={e => changeOffset(e.target.value)}/><span>ms</span></label>
+        <button aria-label="Move B forward 10 milliseconds" onClick={() => changeOffset(offset+10)}>+10</button></div>
+        <button className="a6-adjustment-reset" aria-label="Reset timing" title="Reset timing" disabled={!offset} onClick={() => changeOffset(0)}><ArrowCounterClockwise size={14}/></button>
+      </div>}
       {match && currentGains && <small>Track gain · A {currentGains[0].toFixed(1)} dB · B {currentGains[1].toFixed(1)} dB</small>}
       {!valid && <p role="alert">No shared audio at this offset. Reset Timing or choose another version.</p>}
     </section>
-    <div className="a6-tools a6-console-footer"><button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button><small>A / B switch · Space play · L loop</small></div>
+    <div className="a6-tools a6-console-footer"><button className="a6-primary" disabled={active.isCurrent} onClick={() => onPromote(active)}><Check size={17}/>{active.isCurrent ? "Current version" : "Make current"}</button><button onClick={() => {halt();onMoment?.(active, Math.round((start ?? pos.current) + (side ? offset : 0)), start != null && end != null ? end + (side ? offset : 0) : null);}}><Waveform size={16}/> Add Moment</button></div>
     {error && <p className="a6-error" role="alert">{error}</p>}
     {[a,b].map((t,i) => <audio key={t.id} ref={el => {audio.current[i] = el;}} crossOrigin="anonymous" preload="auto" src={convertFileSrc(t.managedFilePath)}/>)}
   </div>;

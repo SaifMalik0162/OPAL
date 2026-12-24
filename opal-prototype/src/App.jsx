@@ -87,6 +87,7 @@ import {
   Repeat,
   RepeatOnce,
   Shuffle,
+  SlidersHorizontal,
   Rewind,
   SpotifyLogo,
   FastForward,
@@ -3567,7 +3568,8 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
         <header className="project-header">
           <div className="project-heading-copy">
             <h1>{project.title}</h1>
-            <p>{groups.length} {groups.length === 1 ? "track" : "tracks"} <span>·</span> {project.duration}{project.year && project.year !== "undefined" ? <><span>·</span> {project.year}</> : null}</p>
+            <p>{groups.length} {groups.length === 1 ? "track" : "tracks"} <span>·</span> {project.duration}</p>
+            {project.artist?.trim() && <p className="project-artist-credit">{project.artist}</p>}
           </div>
           <div className="heading-actions">
             <button className="button button-primary project-play-button" type="button" onClick={onPlay} disabled={!groups.length}><Play size={16} weight="fill" />Play</button>
@@ -3651,11 +3653,11 @@ function ProjectView({ reviewPanel, returnLayout, project, sortPreference, onSor
                       : isCurrent && isPlaying ? <TrackPlaybackIndicator />
                       : isSpotify ? <ArrowSquareOut size={13} /> : <><span className="track-number-label">{index + 1}</span><Play size={13} weight="fill" /></>}
                   </span>
-                  <span className="track-name"><strong>{group.title}</strong><small>{isAppleMusic ? <>Apple Music · {current.source.artistName}</> : isSpotify ? "Open in Spotify" : current?.versionName ?? "Original"}</small></span>
+                  <span className="track-name"><strong>{group.title}</strong><small>{isAppleMusic ? <>Apple Music · {current.artist || project.artist || current.source.artistName}</> : isSpotify ? "Open in Spotify" : [current?.artist || project.artist, current?.versionName || "Original"].filter(Boolean).join(" · ")}</small></span>
                 </button>}
                 <span className="track-duration">{current?.duration ?? "0:00"}</span>
                 <div className="track-actions" onPointerDown={(event) => event.stopPropagation()}>
-                  {group.versions.length > 1 && <button type="button" className="track-action project-versions-trigger" aria-label={`${group.versions.length} versions of ${group.title}. Open track details`} aria-haspopup="dialog" title={`${group.versions.length} versions · Track details`} onClick={() => { setTrackMenuId(""); onTrackInfo(current); }}><span>{group.versions.length}</span></button>}
+                  {group.versions.length > 1 && <button type="button" className="track-action project-versions-trigger" aria-label={`${group.versions.length} versions of ${group.title}. Open track workspace`} aria-haspopup="dialog" title={`${group.versions.length} versions · Track workspace`} onClick={() => { setTrackMenuId(""); onTrackInfo(current); }}><span>{group.versions.length}</span></button>}
                   <span className="track-menu-wrap">
                     <button type="button" className={`track-action track-menu-trigger ${menuOpen ? "is-active" : ""}`} onClick={() => setTrackMenuId(menuOpen ? "" : group.id)} aria-label={`Open actions for ${group.title}`} aria-expanded={menuOpen}><DotsThree size={20} weight="bold" /></button>
                     {menuOpen && <TrackMenu group={group}
@@ -3988,12 +3990,12 @@ function TrackMenu({ group, onRename, onAddVersion, onNotes, onInfo, onRemove, o
       <span className="project-menu-divider" />
     </>}
     {!multiple && <>
-    <button type="button" role="menuitem" onClick={onNotes}><NotePencil size={14} />Open notes</button>
-    {onInfo && <button type="button" role="menuitem" onClick={onInfo}><Info size={14} />Track details</button>}
-    <span className="project-menu-divider" aria-hidden="true" />
-    {onAddVersion && <button type="button" role="menuitem" onClick={onAddVersion}><Plus size={14} />Add bounce</button>}
-    <button type="button" role="menuitem" onClick={onRename}><NotePencil size={14} />Edit track</button>
-    <span className="project-menu-divider" aria-hidden="true" />
+    {onInfo && <button type="button" role="menuitem" onClick={onInfo}><SlidersHorizontal size={14}/>Track workspace</button>}
+    <button type="button" role="menuitem" onClick={onRename}><NotePencil size={14}/>Edit track</button>
+    <span className="project-menu-divider" aria-hidden="true"/>
+    <button type="button" role="menuitem" onClick={onNotes}><NotePencil size={14}/>Open notes</button>
+    {onAddVersion && <button type="button" role="menuitem" onClick={onAddVersion}><Plus size={14}/>Add version</button>}
+    <span className="project-menu-divider" aria-hidden="true"/>
     </>}
     <button type="button" className="track-menu-danger" role="menuitem" onClick={multiple ? () => onSelectionAction(selectionIds, null) : onRemove}><Trash size={14} />{multiple ? `Remove ${selectionIds.length} tracks` : "Remove track"}</button>
   </div>;
@@ -4046,7 +4048,7 @@ function VersionMenu({ anchor, version, index, versionCount, onMove, onRename, o
   return createPortal(<div ref={menuRef} className="version-menu glass" style={{ ...position, visibility: position ? "visible" : "hidden" }} data-popover role="menu" aria-label={`Actions for ${version.versionName}`} onKeyDown={(event) => handleActionMenuKeyDown(event, menuRef, onClose)}>
     <span className="eyebrow">Version actions</span>
     {onNotes && <button type="button" role="menuitem" onClick={onNotes}><NotePencil size={14} />{version.note?.text ? "Edit notes" : "Open notes"}</button>}
-    {onInfo && <button type="button" role="menuitem" onClick={onInfo}><Info size={14} />Track details</button>}
+    {onInfo && <button type="button" role="menuitem" onClick={onInfo}><SlidersHorizontal size={14} />Track workspace</button>}
     <span className="project-menu-divider" aria-hidden="true" />
     {onMove && <button type="button" role="menuitem" onClick={() => onMove(-1)} disabled={index === 0}><CaretLeft size={14} />Move earlier</button>}
     {onMove && <button type="button" role="menuitem" onClick={() => onMove(1)} disabled={index === versionCount - 1}><CaretRight size={14} />Move later</button>}
@@ -4381,7 +4383,7 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
   return <DialogFrame titleId="track-info-title" onClose={onClose} className="info-dialog track-details-dialog">
     <div className="track-details-navigation">
       <button type="button" onClick={onClose} aria-label="Back to project"><CaretLeft size={22} /></button>
-      <button type="button" onClick={onClose} aria-label="Close track information"><X size={22} /></button>
+      <button type="button" onClick={onClose} aria-label="Close track workspace"><X size={22} /></button>
     </div>
     <header className="track-details-summary">
       <h2 id="track-info-title">{track.title}</h2>
@@ -4545,7 +4547,7 @@ function ImportPrompt({ project, groupTitle, progress, duplicatePaths, onClose, 
   return <DialogFrame titleId="import-title" onClose={onClose} dismissOnBackdrop={false}>
     <button className="modal-close" type="button" onClick={onClose} aria-label="Close import prompt"><X size={18} /></button>
     <span className="eyebrow">{groupTitle ? "Add a version" : "New tracks"}</span>
-    <h2 id="import-title">{groupTitle ? "Add bounce to " + groupTitle : "Import audio"}</h2>
+    <h2 id="import-title">{groupTitle ? "Add version to " + groupTitle : "Import audio"}</h2>
     <p>{groupTitle ? "This bounce will stay with the track and keep its own notes." : "Files are copied into OPAL storage. Originals stay untouched."}</p>
     {compactAddMore ? <div className="import-complete-action">
       <div className="import-complete-copy"><Check size={17} weight="bold" /><span><strong>{importedCount === 1 ? "Track added" : importedCount + " tracks added"}</strong><small>Ready in {project.title}</small></span></div>
