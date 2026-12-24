@@ -161,3 +161,68 @@
 @media (prefers-reduced-motion: reduce) { .opal-arrival-content {transition: none;} }
 .cinematic-welcome .opal-arrival-copy h2 { font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; font-size: clamp(28px,3.2vw,38px); font-weight: 450; letter-spacing: -.04em; line-height: 1.2; margin: 0 0 12px; }
 .opal-arrival-card { background: linear-gradient(140deg,#d8ebff45,#b8cae71c 60%,#d1daf333), #283750; }
+/* The opening dissolves across the app viewport, outside the content dialog. */
+:root .modal-backdrop .import-prompt.cinematic-welcome.cinematic-intro {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: transparent; overflow: auto;
+}
+.opal-window-launch { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; border: 0; border-radius: 0; background: transparent; }
+.opal-window-launch .opal-launch-mark { border: 0; outline: 0; box-shadow: none; background: transparent; }
+.opal-window-launch .opal-launch-mark img { mask-image: radial-gradient(ellipse at center,#000 65%,transparent 99%); -webkit-mask-image: radial-gradient(ellipse at center,#000 65%,transparent 99%); border: 0; outline: 0; }
+@keyframes opal-launch-release { 0% {opacity:0;transform:rotateY(-60deg) rotate(-25deg) scale(.5);} 25% {opacity:1;} 55% {opacity:1;transform:rotateY(20deg) rotate(8deg) scale(1);} 82% {opacity:0;transform:rotate(80deg) scale(3);filter:blur(20px);} 100% {opacity:0;transform:rotate(100deg) scale(4);filter:blur(26px);} }
+.opal-arrival { min-height: 100%; box-sizing: border-box; width: 100%; padding: clamp(24px,5vh,60px) 24px; }
+.opal-arrival-content { max-width: 880px; margin-inline: auto; }
+.opal-arrival-copy { width: 100%; max-width: 620px; margin-inline: auto; text-align: center; }
+.cinematic-welcome .opal-arrival-copy h2 { text-align: center; text-wrap: balance; }
+.opal-arrival-copy p { text-align: center; text-wrap: balance; }
+.opal-arrival-continue { margin-inline: auto; }
+.opal-arrival-continue { position: relative; justify-content: center; min-width: 180px; padding: 12px 48px 12px 22px; }
+.opal-arrival-continue > span { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+.opal-arrival-card { opacity: 1; background: linear-gradient(140deg,#3f526d,#27374f); }
+.arrival-card-0, .arrival-card-4 { filter: brightness(.67); }
+.arrival-card-1, .arrival-card-3 { filter: brightness(.88); }
+.cinematic-welcome .onboarding-compare-demo { display: flex; flex-direction: column; gap: 16px; width: 100%; box-sizing: border-box; }
+.onboarding-compare-demo .onboarding-demo-heading { justify-content: center; text-align: center; margin: 0; }
+.onboarding-compare-demo .onboarding-demo-heading > div { gap: 5px; }
+.onboarding-compare-demo .onboarding-compare-pair > div { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; border-radius: 99px; }
+.onboarding-compare-demo .onboarding-compare-pair small { font-size: 10px; }
+.onboarding-compare-demo .onboarding-compare-pair strong { font-size: 11px; font-weight: 500; }
+.onboarding-compare-demo .onboarding-demo-wave { margin: 0; min-height: 64px; }
+.onboarding-compare-demo .onboarding-compare-caption { margin: 0; text-align: center; color: #bdcee6; font-size: 10px; line-height: 1.4; }
+@media (max-width: 760px) {
+  .opal-arrival-carousel { width: 560px; max-width: 100%; height: 220px; }
+  .opal-arrival-card { width: 160px; height: 197px; left: calc(50% - 80px); border-radius: 20px; }
+  .arrival-card-0 {transform:translate(-175px,20px) rotateY(28deg) rotate(-15deg) scale(.72);}
+  .arrival-card-1 {transform:translate(-108px,5px) rotateY(18deg) rotate(-9deg) scale(.9);}
+  .arrival-card-3 {transform:translate(108px,5px) rotateY(-18deg) rotate(9deg) scale(.9);}
+  .arrival-card-4 {transform:translate(175px,20px) rotateY(-28deg) rotate(15deg) scale(.72);}
+  :root .modal-backdrop .cinematic-welcome:not(.cinematic-intro) {width:calc(100vw - 32px);max-height:calc(100dvh - 32px);border-radius:26px;}
+  .cinematic-welcome .onboarding-scene {grid-template:"visual" "copy" / 1fr;min-height:0;}
+  .cinematic-welcome .onboarding-visual {padding:20px;border:0;}
+  .cinematic-welcome .onboarding-compare-demo {max-width:360px;margin:auto;}
+  .cinematic-welcome .onboarding-copy {padding:20px;}
+  .cinematic-welcome .onboarding-copy h2 {font-size:36px;}
+  .cinematic-welcome .onboarding-footer {padding:14px;gap:10px;}
+}
+@media (max-width: 480px) {
+  .opal-arrival {padding-inline:16px;}
+  .opal-arrival-carousel {height:185px;}
+  .opal-arrival-card {width:130px;height:164px;left:calc(50% - 65px);padding:5px;border-radius:18px;}
+  .opal-arrival-art {border-radius:13px;}
+  .opal-arrival-meta {padding-top:7px;}
+  .opal-arrival-meta small {display:none;}
+  .arrival-card-0,.arrival-card-4 {visibility:hidden;}
+  .arrival-card-1 {transform:translate(-86px,5px) rotate(-10deg) scale(.85);}
+  .arrival-card-3 {transform:translate(86px,5px) rotate(10deg) scale(.85);}
+  .opal-arrival-brand {margin-bottom:24px;}
+  .cinematic-welcome .onboarding-footer {display:flex;justify-content:space-between;flex-wrap:wrap;}
+  .cinematic-welcome .onboarding-footer .button {padding:10px 16px;}
+}
+@media (max-height: 620px) and (min-width: 761px) {
+  .opal-arrival {padding-block:18px;}
+  .opal-arrival-carousel {height:205px;transform:scale(.78);margin-block:-20px 0;}
+  .opal-arrival-brand {margin-bottom:12px;}
+  .opal-arrival-continue {margin-top:18px;}
+  .cinematic-welcome .onboarding-scene {min-height:0;}
+  .cinematic-welcome .onboarding-copy {padding:24px;}
+  .cinematic-welcome .onboarding-copy h2 {font-size:38px;}
+}

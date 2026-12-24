@@ -109,3 +109,11 @@ All 71 JavaScript tests and the native debug build passed. Native QA verified th
 Replaced the permanent emblem/orbit composition with a five-sleeve OPAL carousel, small brand signature, restrained sans-serif heading and one primary CTA. The emblem is now a 1.9-second opening gesture that rotates and expands away before revealing the welcome. This animation advances only to the arrival screen; welcome/release cards still require user action. Reduced motion omits the opening gesture. Existing first-run/update/replay eligibility remains unchanged.
 
 71 JavaScript tests passed and the native debug bundle built successfully. Native inspection confirmed the emblem had disappeared and the five-sleeve arrival was visible with its CTA. A final CSS correction strengthened the sans-serif heading selector and gave sleeve frames a solid base; that correction built but was not independently recaptured. Full reduced-motion and size/performance matrices remain pending. No publication occurred.
+
+### Simplified demo, universal sleeves and viewport dissolve
+
+Reduced the onboarding A/B console to compact version labels, A/B switching, play/pause, waveform and one centered caption. Removed the duplicate artwork header, file facts, loop/loudness controls and Moment action from this preview. The welcome sleeves now always use the same bundled OPAL default cover and neutral branding for every user, independent of library contents. Solid sleeve bases replace translucent backs.
+
+Centered and bounded the arrival copy/CTA. Added narrow-window carousel scaling, a three-sleeve layout at the smallest breakpoint, stacked tutorial content and short-window spacing, while retaining scrolling for constrained heights. The cinematic intro now occupies the app viewport. Its launch mark renders outside the content dialog in a fixed viewport layer, with a softened image mask and an earlier fade before expansion completes, removing the small-panel edge from the dissolve.
+
+71 JavaScript tests and the native debug build passed. The rebuilt app reopened; further replay inspection was interrupted by a live UI state change. The complete window-size/dissolve visual matrix is not independently verified. No release was published.
