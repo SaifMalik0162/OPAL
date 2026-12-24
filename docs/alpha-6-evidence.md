@@ -57,3 +57,13 @@ All library create controls use the same project editor, with Name, optional Art
 Add tracks, audio import/version progress and provider dialogs share rounded surfaces, circular close controls, pill actions and consistent field treatment. The Add tracks source picker has no artist caption or project selector. The project header reads artist first, followed by count and duration, with compact separators and no year.
 
 Validation for this pass: metadata check, frontend build, 68 JavaScript tests and 57 Rust tests passed. The final macOS QA debug bundle built successfully. Native visual inspection confirmed inline optional labels, the artist-first project summary with corrected spacing, and the simplified source picker. Provider network imports, Windows runtime, and a complete theme/size matrix were not exercised in this pass. Nothing was published.
+
+## Console and appearance refinement
+
+The promotion confirmation now expires after 3.2 seconds. Menus and the new metadata/import/track/Compare dialogs share an accent-derived gradient declared after appearance overrides, replacing the hard-coded blue track menu and flat light-theme overrides. The project view retains its artwork/title/tabs/list layout with a subtle pill Add tracks control, circular project action trigger, refined play button, artwork shadow and restrained row treatment.
+
+Compare now derives its timeline from the audible deck. Only the muted deck receives drift correction, using bounded playback-rate changes for small drift and seeks for large drift. Initial playback waits for pending seeks, switching waits for the destination seek to finish, and request tokens reject stale switches. This removes repeated corrective seeks in audible B. Loop correction avoids issuing seeks while either deck is already seeking. Automated tests check convergence in both drift directions and seek completion.
+
+The Compare Moment editor uses readable timestamps, optional passage end, familiar Keep/Change/Question/Idea buttons, autofocus note entry, compact pill controls and client-side time validation instead of raw millisecond number fields and a decision select.
+
+Validation: full verification passed 70 JavaScript tests and 57 Rust tests; the macOS QA debug bundle built and reopened. Native inspection confirmed the updated project route and an accent gradient in the Deep Plum track workspace. Further native actions repeatedly failed with UI state-change errors and an automation timeout. The complete appearance and Moment interaction matrix is therefore unverified, as is audible sync quality and Windows runtime. No release was published.

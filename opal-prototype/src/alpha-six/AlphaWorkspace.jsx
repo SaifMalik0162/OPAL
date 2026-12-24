@@ -7,6 +7,7 @@ import { useWaveform } from "../player/useWaveform.js";
 import { WaveformLayer } from "../player/WaveformLayer.jsx";
 import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
 import "./alpha-six.css";
+import {syncAdjustment, waitForSeek} from "./sync.js";
 
 const local = t => t?.source?.kind === "local" && !!t.managedFilePath;
 const group = t => t.groupId || t.id;
@@ -61,14 +62,14 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
   const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
   const [analyzing, setAnalyzing] = useState(false), [loaded, setLoaded] = useState("");
-  const audio = useRef([null, null]), chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null);
+  const audio = useRef([null, null]), chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null), switchRequest = useRef(0);
   const state = useRef({side, playing, offset, loop, start, end}); state.current = {side, playing, offset, loop, start, end};
   const bounds = overlap(a?.durationMs || 0, b?.durationMs || 0, offset);
   const valid = bounds.end > bounds.start;
   const currentGains = gains(analysis?.[0], analysis?.[1]);
   function halt() {
     generation.current++;
-    audio.current.forEach(el => el?.pause());
+    audio.current.forEach(el => {if(el){el.pause();el.playbackRate=1;}});
     setPlaying(false); state.current.playing = false;
   }
   function ensureChain() {
@@ -101,6 +102,9 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
       await ctx.resume();
       if (token !== generation.current) return;
       audio.current.forEach((el, i) => { el.currentTime = Math.max(0, (x + (i ? offset : 0)) / 1000); });
+      await Promise.all(audio.current.map(waitForSeek));
+      if (token !== generation.current) return;
+      audio.current.forEach(el => {el.playbackRate = 1;});
       state.current.side = next; setSide(next); pos.current = x; setPosition(x);
       applyGains(next);
       if (shouldPlay) await Promise.all(audio.current.map(el => el.play()));
@@ -151,12 +155,16 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     const tick = () => {
       const s = state.current, el = audio.current[s.side];
       if (!el) return;
-      const x = Math.round(audio.current[0].currentTime * 1000);
+      const x = Math.round(el.currentTime * 1000 - (s.side ? s.offset : 0));
       pos.current = x; setPosition(x);
-      const idle = audio.current[1];
-      const expected = (x + s.offset) / 1000;
-      if (idle && !idle.seeking && Math.abs(idle.currentTime - expected) > .06) idle.currentTime = Math.max(0, expected);
-      if (s.loop && s.start != null && s.end > s.start && x >= s.end) {
+      const idleIndex = 1 - s.side, idle = audio.current[idleIndex];
+      const expected = (x + (idleIndex ? s.offset : 0)) / 1000;
+      if (!el.seeking && el.readyState >= 3 && idle && !idle.seeking && idle.readyState >= 3) {
+        const correction = syncAdjustment(idle.currentTime - expected);
+        idle.playbackRate = correction.rate;
+        if (correction.seek) idle.currentTime = Math.max(0, expected);
+      }
+      if (s.loop && s.start != null && s.end > s.start && x >= s.end && !audio.current.some(node => node.seeking)) {
         audio.current.forEach((node,i) => {node.currentTime = (s.start + (i ? s.offset : 0)) / 1000;});
       } else if (x >= bounds.end || el.ended) {halt(); pos.current = bounds.end; setPosition(bounds.end); return;}
       timer.current = requestAnimationFrame(tick);
@@ -169,9 +177,14 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     audio.current.forEach(el => el?.pause());
     chain.current?.ctx.close().catch(() => {}); chain.current = null;
   }, []);
-  function selectSide(i) {
+  async function selectSide(i) {
+    const request = ++switchRequest.current;
     if (i === state.current.side || !ready) return;
     if (state.current.playing && chain.current) {
+      const token = generation.current;
+      try {await waitForSeek(audio.current[i]);} catch(e) {setError(errorText(e));return;}
+      if (request !== switchRequest.current || token !== generation.current) return;
+      audio.current[i].playbackRate = 1;
       state.current.side = i; setSide(i); applyGains(i);
     } else void playSide(i, pos.current, false);
   }
@@ -253,28 +266,29 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
 }
 
 function PassageEditor({ project, track, initial, onDone, onBack }) {
-  const [start, setStart] = useState(initial.startMs), [end, setEnd] = useState(initial.endMs ?? "");
+  const [start, setStart] = useState(formatTimecode(initial.startMs)), [end, setEnd] = useState(initial.endMs == null ? "" : formatTimecode(initial.endMs));
   const [state, setState] = useState(initial.state || "change"), [text, setText] = useState(initial.text || "");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function saveMoment() {
+    if (busy || !text.trim()) return;
+    const startMs = parseTimecode(start), endMs = end.trim() ? parseTimecode(end) : null;
+    if (startMs == null || startMs < 0 || startMs > track.durationMs || (end.trim() && (endMs == null || endMs <= startMs || endMs > track.durationMs))) {setError("Choose a valid time within this version. A passage must end after it starts.");return;}
     setBusy(true); setError("");
     try {
       await invoke("save_passage", {projectId:project.id, trackId:track.id, momentId:initial.momentId || null,
-        startMs:Math.round(Number(start)), endMs:end === "" ? null : Math.round(Number(end)), state,text,confirmed:true});
+        startMs, endMs, state,text,confirmed:true});
       await onDone(); onBack();
     } catch(e) {setError(errorText(e));} finally {setBusy(false);}
   }
-  return <div className="a6-content"><div className="a6-heading"><div><span className="a6-kicker">{track.title} · {version(track)}</span>
+  return <form className="a6-content a6-moment-composer" onSubmit={e => {e.preventDefault();void saveMoment();}}><div className="a6-heading"><div><span className="a6-kicker">{track.title} · {version(track)}</span>
     <h2 id="a6-title">{initial.momentId ? "Edit passage" : "Add Moment"}</h2></div></div>
-    <div className="a6-row-fields"><label>Start (ms)<input type="number" min="0" max={track.durationMs} value={start} onChange={e => setStart(e.target.value)}/></label>
-      <label>End (ms, optional)<input type="number" min="0" max={track.durationMs} value={end} onChange={e => setEnd(e.target.value)}/></label></div>
-    <label className="a6-field">Decision<select value={state} onChange={e => setState(e.target.value)}>
-      {["keep","change","question","idea"].map(v => <option key={v} value={v}>{v[0].toUpperCase()+v.slice(1)}</option>)}</select></label>
-    <label className="a6-field">Note<textarea value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder="What do you hear?"/></label>
+    <div className="a6-moment-times"><label>Time<input aria-label="Moment time" value={start} onChange={e => setStart(e.target.value)} placeholder="0:00.000"/></label><label>End <small>Optional passage</small><input aria-label="Passage end" value={end} onChange={e => setEnd(e.target.value)} placeholder="—"/></label></div>
+    <div className="moment-state-picker" role="group" aria-label="Moment decision">{["keep","change","question","idea"].map(v => <button type="button" key={v} aria-pressed={state === v} className={state === v ? "is-active" : ""} onClick={() => setState(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div>
+    <label className="a6-field">Note<textarea autoFocus rows={3} value={text} maxLength={10000} onChange={e => setText(e.target.value)} placeholder="What do you hear?"/></label>
     {error && <p role="alert" className="a6-error">{error}</p>}
-    <footer className="a6-footer"><button className="a6-quiet" disabled={busy} onClick={onBack}>Cancel</button>
-      <button className="a6-primary" disabled={busy} onClick={saveMoment}>{busy ? "Saving…" : "Save Moment"}</button></footer>
-  </div>;
+    <footer className="a6-footer"><button className="a6-quiet" type="button" disabled={busy} onClick={onBack}>Cancel</button>
+      <button className="a6-primary" type="submit" disabled={busy || !text.trim()}>{busy ? "Saving…" : "Save Moment"}</button></footer>
+  </form>;
 }
 
 function Review({ project, onBack, onCompare, onEdit, onDone }) {
@@ -408,6 +422,11 @@ export function AlphaWorkspace({ inline = false, mode, project, projects, track,
   const [stack, setStack] = useState([]), [view, setView] = useState({mode,track,other,passage});
   const [notice, setNotice] = useState("");
   const busyRef=useRef(false);
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(""), 3200);
+    return () => clearTimeout(timeout);
+  }, [notice]);
   const currentProject = projects.find(p => p.id === project.id) || project;
   function push(next) {setStack(s => [...s,view]);setView(next);}
   function back() {
