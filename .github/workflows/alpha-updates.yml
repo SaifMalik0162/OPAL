@@ -13,11 +13,6 @@ on:
         required: true
         type: boolean
         default: true
-      package_only:
-        description: Build full signed release packages and upload artifacts without publishing
-        required: true
-        type: boolean
-        default: false
       release_notes:
         description: Short notes shown in the in-app update window when publishing
         required: false
@@ -200,7 +195,7 @@ jobs:
 
   publish:
     needs: [preflight, build-macos, build-windows]
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.dry_run == false && inputs.package_only == false
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.dry_run == false
     runs-on: ubuntu-latest
     environment: opal-alpha-publishing
     permissions:

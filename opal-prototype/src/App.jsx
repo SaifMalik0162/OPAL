@@ -2934,7 +2934,7 @@ function LibraryGrid({ projects, selectedId, dropTargetKey, query, trackMatches,
 function LibraryEmpty({ query, onCreateProject, onClearSearch }) {
   const hasSearch = Boolean(query.trim());
   return <div className="empty-library glass">
-    <div className="empty-library-art" aria-hidden="true"><span className="empty-library-orb" /><span className="empty-library-orbit" /></div>
+    <div className="empty-library-art" aria-hidden="true">{hasSearch ? <MagnifyingGlass size={27} weight="regular" /> : <img src="/opal-mark.png" alt="" />}</div>
     <span className="eyebrow">{hasSearch ? "Library search" : "Your listening room"}</span>
     <h1 id="empty-library-title">{hasSearch ? "Nothing found" : <>A home for every <em>version.</em></>}</h1>
     <p>{hasSearch ? <>No project matches “{query}”. Clear your search to see the full collection.</> : "Keep each track, its alternate takes, listening notes, and the moments you want to return to together."}</p>
