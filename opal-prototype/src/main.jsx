@@ -19,6 +19,7 @@ import "./carousel-actions.css";
 import "./header.css";
 import "./carousel-empty.css";
 import "./premium-surfaces.css";
+import "./project-polish.css";
 
 const appearancePreference = readAppearancePreference();
 initializeAppearance(appearancePreference.appearance);

@@ -3386,7 +3386,7 @@ function ProjectNotesPanel({ onlyOpen=false, project, projectId, noteContextId, 
         <div><h2>Notes</h2>{notePicker}</div>
         <span className={`notes-state is-${noteStatus}`} aria-live="polite">{noteStatus === "saving" ? "Saving" : noteStatus === "error" ? "Couldn’t save" : <><Check size={12} />Saved</>}</span>
       </div>
-      <textarea key={`${projectId}:${noteContextId}`} className="notes-preview-input" rows={4} aria-label={`${noteLabel} notes`} placeholder="A thought to keep with this project…" value={noteText} onChange={(event) => onNoteChange(event.target.value)} disabled={!nativeAvailable} />
+      <textarea key={`${projectId}:${noteContextId}`} className="notes-preview-input" rows={4} aria-label={`${noteLabel} notes`} placeholder={noteContextId === "project" ? "A thought to keep with this project…" : "A thought to keep with this track…"} value={noteText} onChange={(event) => onNoteChange(event.target.value)} disabled={!nativeAvailable} />
       {canExpand && <button className="notes-expand-trigger" type="button" onClick={() => setExpanded(true)} aria-expanded={expanded}>
         Show more<CaretDown size={14} />
       </button>}
