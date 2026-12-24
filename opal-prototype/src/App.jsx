@@ -17,7 +17,7 @@ import { selectTrackRange, insertTrackSelection } from "./track-selection.js";
 import packageMetadata from "../package.json";
 import { readProjectPreference, writeProjectPreference, sortProjectGroups } from "./project-preferences.js";
 import { Onboarding } from "./Onboarding.jsx";
-import { OnboardingAmbient } from "./OnboardingAmbient.jsx";
+import { CinematicWelcome } from "./CinematicWelcome.jsx";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
 import { NoticeBanner } from "./NoticeBanner.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
@@ -369,6 +369,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       return true;
     }
   });
+  const releaseIntroPlayed = useRef(false);
   const showWelcome = welcomeOpen && !loading && !recoveryMode && !compatibilityMode;
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [whatsNewPreview, setWhatsNewPreview] = useState(false);
@@ -2426,6 +2427,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }
 
   function dismissWelcome() {
+    releaseIntroPlayed.current=true;
     setWelcomeOpen(false);
     try {
       localStorage.setItem(WELCOME_STORAGE_KEY, "seen");
@@ -2447,6 +2449,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }
 
   function previewWhatsNew() {
+    releaseIntroPlayed.current=false;
     setProfileOpen(false);
     setWhatsNewPreview(true);
     setWhatsNewOpen(true);
@@ -2700,7 +2703,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
           {profileOpen && <ProfilePopover nativeAvailable={isTauri()} storageInfo={storageInfo} storageError={storageError} importProgress={importProgress} updateStatus={updateStatus} updateAvailable={Boolean(availableUpdate)} onCheckUpdates={checkForUpdates} onOpenUpdates={openUpdates} onAppearance={openAppearance} developmentBadgeVisible={developmentBadgeVisible} onToggleDevelopmentBadge={IS_DEVELOPMENT_BUILD ? () => setDevelopmentBadgeVisible((visible) => !visible) : undefined} onPreviewUpdateBanner={IS_DEVELOPMENT_BUILD ? () => {
           setProfileOpen(false);
           setUpdateBannerPreview((current) => current + 1);
-        } : undefined} onPreviewWhatsNew={IS_DEVELOPMENT_BUILD || APP_VERSION === WHATS_NEW_RELEASE.version ? previewWhatsNew : undefined} onRevealFolder={revealStorageFolder} onExportBackup={exportLibraryBackup} onRestoreBackup={restoreLibraryBackup} onRetryStorage={refreshStorageInfo} onDiagnostics={openDiagnostics} onReplayWelcome={() => { setProfileOpen(false); setWelcomeOpen(true); }} onClose={() => setProfileOpen(false)} />}</div>
+        } : undefined} onPreviewWhatsNew={IS_DEVELOPMENT_BUILD || APP_VERSION === WHATS_NEW_RELEASE.version ? previewWhatsNew : undefined} onRevealFolder={revealStorageFolder} onExportBackup={exportLibraryBackup} onRestoreBackup={restoreLibraryBackup} onRetryStorage={refreshStorageInfo} onDiagnostics={openDiagnostics} onReplayWelcome={() => { setProfileOpen(false); releaseIntroPlayed.current=false; setWelcomeOpen(true); }} onClose={() => setProfileOpen(false)} />}</div>
       </div>
     </header>
     {appearanceOpen && <AppearanceDialog
@@ -2826,20 +2829,14 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       onJumpToMoment={jumpListenToMoment}
     />}
     {showWelcome && (
-      <DialogFrame
-        titleId="welcome-title"
-        onClose={dismissWelcome}
-        className="onboarding-dialog"
-        backdrop={<OnboardingAmbient />}
-        dismissOnBackdrop={false}
-      >
+      <CinematicWelcome projects={projects} mode="welcome" onIntroComplete={()=>{releaseIntroPlayed.current=true;}} onClose={dismissWelcome}>
         <Onboarding onClose={dismissWelcome} onEnter={() => { dismissWelcome(); void returnToLibrary(); }} />
-      </DialogFrame>
+      </CinematicWelcome>
     )}
     {showWhatsNew && (
-      <DialogFrame titleId="whats-new-title" onClose={dismissWhatsNew} className="whats-new-dialog" backdrop={<OnboardingAmbient />}>
+      <CinematicWelcome projects={projects} mode="update" skipIntro={releaseIntroPlayed.current} onIntroComplete={()=>{releaseIntroPlayed.current=true;}} onClose={dismissWhatsNew}>
         <WhatsNew onClose={dismissWhatsNew} />
-      </DialogFrame>
+      </CinematicWelcome>
     )}
     {IS_DEVELOPMENT_BUILD && updateCardPreviewOpen && <UpdateDialog
       preview

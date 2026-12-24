@@ -49,7 +49,7 @@ function VersionDemo() {
 const firstProjectSteps = [
   { Icon: FolderOpen, title: "New project", detail: "Give a song or collection a home." },
   { Icon: ListBullets, title: "Add tracks", detail: "Import the audio you want to listen back to." },
-  { Icon: Plus, title: "Add bounce", detail: "Use a track’s ··· menu to add another version of that track." },
+  { Icon: Plus, title: "Add version", detail: "Use a track’s ··· menu to add another version of that track." },
 ];
 
 const welcomePages = [

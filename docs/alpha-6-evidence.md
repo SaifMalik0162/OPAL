@@ -87,3 +87,11 @@ The sleeve Notes surface, wash, editor, scope selector, focus outline, headings,
 ### Opaque panel base
 
 The shared gradient's translucent layers omitted the solid base previously supplied by header panels. Added the theme's opaque canvas beneath the gradient for menus, new dialogs and carousel Notes. The macOS debug build passed and native Settings was visually verified over bright artwork: the artwork no longer shows through while the gradient remains visible.
+
+## Cinematic welcome refresh
+
+Added a silent holographic intro with floating OPAL carousel sleeves, foil sheen, moving aurora backdrop and glass controls. Sleeves use local library project covers, titles and track counts when available, with bundled artwork for an empty library. The supplied holographic JPEG is used as a subtle texture. Existing welcome pages and What's New share the refreshed cinematic glass shell.
+
+The welcome/release seen keys remain the persistence mechanism. First-time users receive the intro and welcome pages. Returning users eligible for the release card receive the intro followed by What's New. A ref prevents a second intro when initial welcome leads to the release card. Existing replay actions reset the intro. Motion reduces to a still scene and explicit Continue under reduced-motion preferences. Normal motion advances after 3.6 seconds; Continue can advance earlier. Keyboard focus moves to the destination heading.
+
+Frontend and macOS QA debug builds passed; 71 JavaScript tests passed. Native inspection confirmed the initial glass-sleeve intro, automatic handoff to the refreshed welcome card, and the release card. The initial abstract sleeves were then replaced with actual OPAL-style artwork sleeves in response to user feedback; that final change built successfully but was not independently captured in the native UI. Restarting the QA app returned to the library without replay. Complete fresh-install/update persistence and reduced-motion runtime matrices remain pending. No release was published.
