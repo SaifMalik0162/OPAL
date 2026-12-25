@@ -5,11 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prepare-sites-build.mjs",
+    "build": "vite build",
     "preview": "vite preview",
     "test:all": "node --test",
     "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
-    "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:playback": "node --test tests/playback-queue.test.mjs",
     "test:waveform": "node --test tests/waveform.test.mjs",
     "test:notes": "node --test tests/note-revisions.test.mjs",
