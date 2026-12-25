@@ -29,5 +29,19 @@ target/
 .turbo/
 .local/
 
+# Local AI tooling and internal working documents
+.openai/
+.codex/
+.claude/
+.cursor/
+.agents/
+AGENTS.md
+CLAUDE.md
+OPAL-*-Plan.md
+docs/alpha-*-evidence.md
+docs/alpha-*-release-notes-draft.md
+docs/alpha-*-welcome-artwork.md
+opal-prototype/design-qa.md
+
 # Temporary Icon Composer output
 opal-prototype/src-tauri/icons/.icon.icns-*
