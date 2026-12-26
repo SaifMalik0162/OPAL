@@ -17,7 +17,7 @@ use rusqlite::{backup::Backup, params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use symphonia::core::{
-    audio::SampleBuffer, codecs::DecoderOptions, errors::Error as AudioDecodeError,
+    codecs::DecoderOptions, errors::Error as AudioDecodeError,
     formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint,
 };
 use symphonia::default::{get_codecs, get_probe};
@@ -26,6 +26,10 @@ use tauri_plugin_log::RotationStrategy;
 use uuid::Uuid;
 
 mod alpha_six;
+mod audio_samples;
+use audio_samples::InterleavedSamples;
+mod library_read;
+use library_read::{load_project, load_projects};
 mod appearance;
 mod moment_undo;
 mod project_transfer;
@@ -1274,6 +1278,7 @@ fn decode_audio_waveform(path: &Path, length: usize) -> Result<Vec<u8>, String> 
     let mut peak_buckets = Vec::<f32>::new();
     let mut frames_decoded = 0_u64;
     let bucket_frames = u64::from((sample_rate / 20).max(1));
+    let mut samples = InterleavedSamples::default();
 
     loop {
         let packet = match reader.format.next_packet() {
@@ -1302,9 +1307,7 @@ fn decode_audio_waveform(path: &Path, length: usize) -> Result<Vec<u8>, String> 
         if channel_count == 0 {
             return Err("OPAL couldn’t read the channel layout for this audio file.".to_string());
         }
-        let mut samples = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-        samples.copy_interleaved_ref(decoded);
-        let interleaved = samples.samples();
+        let interleaved = samples.copy(decoded);
         for (frame_offset, frame) in interleaved.chunks(channel_count).enumerate() {
             let peak = frame
                 .iter()
@@ -1432,6 +1435,7 @@ fn moment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MomentDto> {
     })
 }
 
+#[cfg(test)]
 fn load_track_moments(connection: &Connection, track_id: &str) -> Result<Vec<MomentDto>, String> {
     let mut statement = connection
         .prepare(
@@ -1459,6 +1463,7 @@ fn transition_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransitionDt
     })
 }
 
+#[cfg(test)]
 fn load_project_transitions(
     connection: &Connection,
     project_id: &str,
@@ -1477,134 +1482,6 @@ fn load_project_transitions(
     Ok(transitions)
 }
 
-fn load_project(
-    connection: &Connection,
-    roots: &StorageRoots,
-    project_id: &str,
-) -> Result<ProjectDto, String> {
-    let project = connection
-    .query_row(
-      "SELECT id, title, description, artwork_ref, created_at, updated_at FROM projects WHERE id = ?1",
-      params![project_id],
-      |row| {
-        Ok((
-          row.get::<_, String>(0)?,
-          row.get::<_, String>(1)?,
-          row.get::<_, String>(2)?,
-          row.get::<_, Option<String>>(3)?,
-          row.get::<_, i64>(4)?,
-          row.get::<_, i64>(5)?,
-        ))
-      },
-    )
-    .optional()
-    .map_err(|error| format!("Could not load project: {error}"))?
-    .ok_or_else(|| "Project no longer exists.".to_string())?;
-
-    let mut statement = connection
-        .prepare(
-            "SELECT
-                t.id,
-                t.project_id,
-                COALESCE(t.group_id, t.id) AS group_id,
-                COALESCE(g.title, t.title) AS group_title,
-                t.title AS source_title,
-                COALESCE(g.position, t.position) AS group_position,
-                COALESCE(t.version_name, 'Original') AS version_name,
-                COALESCE(t.version_position, 0) AS version_position,
-                COALESCE(t.is_current, 1) AS is_current,
-                (
-                    SELECT COUNT(*)
-                    FROM tracks sibling
-                    WHERE COALESCE(sibling.group_id, sibling.id) = COALESCE(t.group_id, t.id)
-                ) AS version_count,
-                t.duration_ms,
-                t.format,
-                t.managed_file_ref,
-                COALESCE(g.created_at, t.created_at) AS group_created_at,
-                (SELECT MAX(sibling.created_at)
-                 FROM tracks sibling
-                 WHERE COALESCE(sibling.group_id, sibling.id) = COALESCE(t.group_id, t.id)) AS group_updated_at,
-                t.file_created_at,
-                t.file_modified_at,
-                t.original_file_name,
-                t.source_kind,
-                t.provider_track_id,
-                t.provider_url,
-                t.provider_storefront,
-                t.provider_artist_name,
-                t.provider_artwork_url,
-                COALESCE(g.artist, '')
-             FROM tracks t
-             LEFT JOIN track_groups g ON g.id = t.group_id
-             WHERE t.project_id = ?1
-             ORDER BY COALESCE(g.position, t.position) ASC,
-                      COALESCE(t.version_position, 0) ASC,
-                      t.position ASC",
-        )
-        .map_err(|error| format!("Could not load project tracks: {error}"))?;
-    let tracks = statement
-        .query_map(params![project_id], |row| track_from_row(row, roots))
-        .map_err(|error| format!("Could not read project tracks: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("Could not decode project tracks: {error}"))?;
-    let mut tracks = tracks;
-    for track in &mut tracks {
-        track.note = load_track_note(connection, &track.id)?;
-        track.moments = load_track_moments(connection, &track.id)?;
-    }
-    let project_note = load_project_note(connection, project_id)?;
-    let transitions = load_project_transitions(connection, project_id)?;
-    let group_count = tracks
-        .iter()
-        .map(|track| track.group_id.as_str())
-        .collect::<HashSet<_>>()
-        .len();
-    let duration_ms = tracks
-        .iter()
-        .filter(|track| track.is_current)
-        .map(|track| track.duration_ms)
-        .sum();
-    let artwork_path = project
-        .3
-        .as_ref()
-        .map(|reference| roots.root.join(reference))
-        .filter(|path| path.is_file());
-    Ok(ProjectDto {
-        artist: connection.query_row("SELECT artist FROM projects WHERE id=?1", [project_id], |r| r.get(0)).map_err(|e| e.to_string())?,
-        id: project.0,
-        title: project.1,
-        description: project.2,
-        artwork_ref: project.3,
-        artwork_path: artwork_path.map(|path| path.to_string_lossy().into_owned()),
-        created_at: project.4,
-        updated_at: project.5,
-        year: year_label(project.4),
-        updated: updated_label(project.5),
-        type_label: project_type(group_count),
-        count: group_count,
-        duration_ms,
-        duration: format_project_duration(duration_ms),
-        tracks,
-        project_note,
-        transitions,
-    })
-}
-
-fn load_projects(roots: &StorageRoots) -> Result<Vec<ProjectDto>, String> {
-    let connection = open_database(&roots.db_path)?;
-    let mut statement = connection
-        .prepare("SELECT id FROM projects ORDER BY updated_at DESC, created_at DESC")
-        .map_err(|error| format!("Could not load OPAL projects: {error}"))?;
-    let ids = statement
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|error| format!("Could not read OPAL projects: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("Could not decode OPAL projects: {error}"))?;
-    ids.iter()
-        .map(|id| load_project(&connection, roots, id))
-        .collect()
-}
 
 fn capsule_response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CapsuleResponseDto> {
     Ok(CapsuleResponseDto {
@@ -5791,6 +5668,8 @@ pub fn run() {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    include!("optimization_tests.rs");
 
     fn test_roots(root: &Path) -> StorageRoots {
         StorageRoots {

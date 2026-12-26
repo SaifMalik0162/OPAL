@@ -1,3 +1,4 @@
+import { groupTracks, currentVersions, playbackTracks } from "./project-tracks.js";
 import { ReviewEntry } from "./alpha-six/ReviewJourney.jsx";
 import { momentSections } from "./alpha-six/moments-panel.js";
 import { MetadataEditor } from "./MetadataEditor.jsx";
@@ -242,39 +243,6 @@ function momentStateLabel(state) {
   return MOMENT_STATE_LABELS[state] ?? "Question";
 }
 
-function groupTracks(project) {
-  const groups = new Map();
-  (project?.tracks ?? []).forEach((track) => {
-    const groupId = track.groupId ?? track.id;
-    const group = groups.get(groupId) ?? {
-      id: groupId,
-      title: track.title,
-      position: track.position ?? 0,
-      fileCreatedAt: null,
-      fileModifiedAt: null,
-      versions: [],
-    };
-    if (track.fileCreatedAt != null) {
-      group.fileCreatedAt = Math.min(group.fileCreatedAt ?? Infinity, track.fileCreatedAt);
-    }
-    if (track.fileModifiedAt != null) {
-      group.fileModifiedAt = Math.max(group.fileModifiedAt ?? -Infinity, track.fileModifiedAt);
-    }
-    group.versions.push(track);
-    groups.set(groupId, group);
-  });
-  return Array.from(groups.values())
-    .sort((left, right) => left.position - right.position)
-    .map((group) => {
-      const versions = [...group.versions].sort((left, right) => (left.versionPosition ?? 0) - (right.versionPosition ?? 0));
-      return { ...group, versions, current: versions.find((version) => version.isCurrent) ?? versions[0] ?? null };
-    });
-}
-
-function currentVersions(project) {
-  return groupTracks(project).map((group) => group.current).filter(Boolean);
-}
-
 function trackGroupId(track) {
   return track?.groupId ?? track?.id ?? "";
 }
@@ -303,17 +271,6 @@ function sequenceTransition(project, fromTrack, toTrack) {
 function formatGap(gapMs) {
   const seconds = Math.round(Math.max(0, Number(gapMs) || 0) / 1000);
   return seconds ? `+${seconds}s` : "Cut";
-}
-
-function playbackTracks(project, preferredTrackId = "") {
-  const tracks = currentVersions(project).filter((track) => !isSpotifyLinkTrack(track));
-  const preferredTrack = project?.tracks.find((track) => track.id === preferredTrackId);
-  if (!preferredTrack) return tracks;
-  const groupId = preferredTrack.groupId ?? preferredTrack.id;
-  const currentIndex = tracks.findIndex((track) => (track.groupId ?? track.id) === groupId);
-  if (currentIndex >= 0) tracks[currentIndex] = preferredTrack;
-  else tracks.push(preferredTrack);
-  return tracks;
 }
 
 function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAssets = true }) {
@@ -596,9 +553,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     : activePlaybackTrack;
   const listenSurfaceActive = listenUiState.listen.transition !== "closed";
   const displayProject = playingProject ?? selectedProject;
-  const displayTrack = playingTrack ?? playbackTracks(selectedProject)[0] ?? null;
+  const selectedPlaybackTracks = useMemo(() => playbackTracks(selectedProject), [selectedProject]);
+  const displayTrack = playingTrack ?? selectedPlaybackTracks[0] ?? null;
   momentShortcutRef.current = { project: displayProject, track: displayTrack, timeMs: elapsedMs, durationMs: durationMs || displayTrack?.durationMs || 0 };
-  const displayTrackQueue = displayProject ? playbackTracks(displayProject) : [];
+  const displayTrackQueue = useMemo(() => playbackTracks(displayProject), [displayProject]);
   const displayTrackIndex = displayTrackQueue.findIndex((track) => track.id === displayTrack?.id);
   const displayQueueIndex = displayProject && playbackRef.current.projectId === displayProject.id ? playbackRef.current.index : displayTrackIndex;
   const sortedProjects = useMemo(() => {

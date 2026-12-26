@@ -184,6 +184,7 @@ fn measure(path: &Path) -> Result<(f64, f64), String> {
     let mut decoder = get_codecs()
         .make(&cp, &DecoderOptions::default())
         .map_err(|e| e.to_string())?;
+    let mut samples = InterleavedSamples::default();
     loop {
         let packet = match reader.format.next_packet() {
             Ok(p) => p,
@@ -199,10 +200,8 @@ fn measure(path: &Path) -> Result<(f64, f64), String> {
         if decoded.spec().channels.count() != channels || decoded.spec().rate != rate {
             return Err("Audio format changes during playback.".into());
         }
-        let mut samples = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-        samples.copy_interleaved_ref(decoded);
         meter
-            .add_frames_f32(samples.samples())
+            .add_frames_f32(samples.copy(decoded))
             .map_err(|e| e.to_string())?;
     }
     let l = meter.loudness_global().map_err(|e| e.to_string())?;
@@ -729,3 +728,7 @@ mod tests {
         assert!(measure(&root.join("invalid-corrupt.wav")).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "alpha_six_optimization_tests.rs"]
+mod optimization_equivalence;
