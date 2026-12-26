@@ -161,22 +161,25 @@ fn restore(connection: &mut Connection, change: &Change) -> Result<(), String> {
 }
 
 #[tauri::command(rename = "undoMoment")]
-pub(super) fn undo_moment(app: tauri::AppHandle) -> Result<Option<ProjectDto>, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut history = HISTORY
-        .get_or_init(|| Mutex::new(Vec::new()))
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    history.retain(|change| change.database == roots.db_path);
-    let Some(change) = history.last() else {
-        return Ok(None);
-    };
-    let mut connection = open_database(&roots.db_path)?;
-    restore(&mut connection, change)?;
-    let project_id = change.project_id.clone();
-    history.pop();
-    load_project(&connection, &roots, &project_id).map(Some)
+pub(super) async fn undo_moment(app: tauri::AppHandle) -> Result<Option<ProjectDto>, String> {
+    run_library_task("undo_moment", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut history = HISTORY
+            .get_or_init(|| Mutex::new(Vec::new()))
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        history.retain(|change| change.database == roots.db_path);
+        let Some(change) = history.last() else {
+            return Ok(None);
+        };
+        let mut connection = open_database(&roots.db_path)?;
+        restore(&mut connection, change)?;
+        let project_id = change.project_id.clone();
+        history.pop();
+        load_project(&connection, &roots, &project_id).map(Some)
+    })
+    .await
 }
 
 #[cfg(test)]
