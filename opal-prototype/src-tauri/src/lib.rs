@@ -2547,6 +2547,18 @@ fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectDto>, String> {
     load_projects(&roots)
 }
 
+#[tauri::command(rename = "getProject", rename_all = "camelCase")]
+async fn get_project(app: tauri::AppHandle, project_id: String) -> Result<ProjectDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let connection = open_database(&roots.db_path)?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
+    .map_err(|error| format!("Could not load project: {error}"))?
+}
+
 #[tauri::command(rename = "appleMusicStatus")]
 fn apple_music_status() -> serde_json::Value {
     #[cfg(target_os = "macos")]
@@ -5602,6 +5614,7 @@ pub fn run() {
             appearance::remove_appearance_background,
             appearance::reconcile_appearance_backgrounds,
             list_projects,
+            get_project,
             apple_music_status,
             apple_music_request_authorization,
             apple_music_resolve_song,
