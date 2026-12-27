@@ -24,15 +24,18 @@ test("Compare installs one keyboard listener while handlers and loop boundaries 
   const key = (key, props = {}) => listener({ key, target: { closest: () => false }, preventDefault() { actions.push("prevented"); }, ...props });
   key("a");
   current = handlers("after");
-  key("b"); key(" "); key("l");
-  assert.deepEqual(actions.filter(Array.isArray), [["before", 0], ["after", 1], ["after", "toggle"], ["after", true]]);
+  key("b"); key("ArrowLeft"); key("ArrowRight"); key(" "); key("l");
+  assert.deepEqual(actions.filter(Array.isArray), [["before", 0], ["after", 1], ["after", 0], ["after", 1], ["after", "toggle"], ["after", true]]);
   assert.equal(installs, 1);
   actions = [];
   for (const selector of ["input", "textarea", "select", "[contenteditable]"]) {
     key("a", { target: { closest: value => value.includes(selector) } });
+    key("ArrowLeft", { target: { closest: value => value.includes(selector) } });
+    key("ArrowRight", { target: { closest: value => value.includes(selector) } });
   }
   key(" ", { target: { closest: value => value === "button" } });
   key("a", { ctrlKey: true }); key("b", { metaKey: true }); key("l", { altKey: true });
+  key("ArrowLeft", { ctrlKey: true }); key("ArrowRight", { metaKey: true }); key("ArrowLeft", { altKey: true });
   current = { ...current, start: null }; key("l");
   assert.deepEqual(actions, []);
   cleanup(); assert.equal(removals, 1);

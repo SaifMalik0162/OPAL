@@ -19,8 +19,8 @@ export function installCompareKeys(target, getHandlers) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.target?.closest?.("input,textarea,select,[contenteditable]")) return;
     if (event.key === " " && event.target?.closest?.("button")) return;
     const { selectSide, toggle, start, end, setLoop } = getHandlers();
-    if (event.key.toLowerCase() === "a") { event.preventDefault(); selectSide(0); }
-    if (event.key.toLowerCase() === "b") { event.preventDefault(); selectSide(1); }
+    if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") { event.preventDefault(); selectSide(0); }
+    if (event.key === "ArrowRight" || event.key.toLowerCase() === "b") { event.preventDefault(); selectSide(1); }
     if (event.key === " ") { event.preventDefault(); toggle(); }
     if (event.key.toLowerCase() === "l" && start != null && end > start) {
       event.preventDefault(); setLoop(value => !value);

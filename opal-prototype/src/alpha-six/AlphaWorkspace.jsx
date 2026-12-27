@@ -197,7 +197,7 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
 
     </div>)}</div>
     <section className="a6-surface">
-      <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
+      <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} aria-keyshortcuts={i ? "ArrowRight B" : "ArrowLeft A"} title={i ? "Version B (→ or B)" : "Version A (← or A)"} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
         <button className="a6-play" aria-label={playing ? "Pause" : "Play"} disabled={!ready || !valid || !buffered} onClick={toggle}>{playing ? <Pause weight="fill"/> : <Play weight="fill"/>}</button>
         <CompareTime position={position.current} duration={active.durationMs}/></div>
       <CompareWave track={active} position={position.current} offset={side ? offset : 0} duration={active.durationMs}
