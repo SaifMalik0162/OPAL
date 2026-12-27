@@ -24,6 +24,7 @@ import { Onboarding } from "./Onboarding.jsx";
 import { CinematicWelcome } from "./CinematicWelcome.jsx";
 import { useWelcomeArrival } from "./useWelcomeArrival.js";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
+import { releaseNotesStorageKey, shouldShowReleaseNotes } from "./release-onboarding.js";
 import { NoticeBanner } from "./NoticeBanner.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { CarouselTrackPreview } from "./CarouselTrackPreview.jsx";
@@ -118,7 +119,7 @@ const PLAYBACK_STORAGE_KEY = "opal-playback-v1";
 const SORT_STORAGE_KEY = "opal-sort-v1";
 const WELCOME_STORAGE_KEY = "opal-welcome-v1";
 const APP_VERSION = packageMetadata.version;
-const WHATS_NEW_STORAGE_KEY = `opal-whats-new:${WHATS_NEW_RELEASE.version}`;
+const WHATS_NEW_STORAGE_KEY = releaseNotesStorageKey(WHATS_NEW_RELEASE.version);
 const IS_DEVELOPMENT_BUILD = import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1";
 const CAPSULES_ENABLED = false;
 const SEQUENCE_ROOM_ENABLED = false;
@@ -343,13 +344,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const welcomeArrival=useWelcomeArrival(showWelcome || showWhatsNew);
 
   useEffect(() => {
-    if (IS_DEVELOPMENT_BUILD || !isTauri() || APP_VERSION !== WHATS_NEW_RELEASE.version || loading || recoveryMode || compatibilityMode || showWelcome) return;
-    try {
-      if (localStorage.getItem(WHATS_NEW_STORAGE_KEY) === "seen") return;
-    } catch {
-      // Still show the release note if browser storage is unavailable.
-    }
-    setWhatsNewOpen(true);
+    if (shouldShowReleaseNotes({ development: IS_DEVELOPMENT_BUILD, native: isTauri(), appVersion: APP_VERSION,
+      releaseVersion: WHATS_NEW_RELEASE.version, loading, recoveryMode, compatibilityMode, welcomeVisible: showWelcome,
+      readSeen: () => localStorage.getItem(WHATS_NEW_STORAGE_KEY) })) setWhatsNewOpen(true);
   }, [loading, recoveryMode, compatibilityMode, showWelcome]);
 
   const [selectedId, setSelectedId] = useState("");

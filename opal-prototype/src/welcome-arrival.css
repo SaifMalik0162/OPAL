@@ -11,8 +11,8 @@
   .opal-app[data-welcome-arrival=arriving] .projects-grid > .project-card:nth-child(2n) {animation-delay:.18s;}
   .opal-app[data-welcome-arrival=arriving] .projects-grid > .project-card:nth-child(3n) {animation-delay:.24s;}
 }
-@keyframes opal-shell-header-settle {from{opacity:0;translate:0 -18px;}to{opacity:1;translate:0 0;}}
-@keyframes opal-shell-stage-settle {from{opacity:0;translate:0 24px;}to{opacity:1;translate:0 0;}}
-@keyframes opal-shell-player-settle {from{opacity:0;translate:0 30px;}to{opacity:1;translate:0 0;}}
+@keyframes opal-shell-header-settle {from{translate:0 -18px;}to{opacity:1;translate:0 0;}}
+@keyframes opal-shell-stage-settle {from{translate:0 24px;}to{opacity:1;translate:0 0;}}
+@keyframes opal-shell-player-settle {from{translate:0 30px;}to{opacity:1;translate:0 0;}}
 /* Independent translate preserves the carousel's existing perspective transforms. */
 @keyframes opal-sleeve-settle {from{translate:0 -32px;}to{translate:0 0;}}

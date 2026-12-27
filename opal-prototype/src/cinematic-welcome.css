@@ -63,7 +63,7 @@
 .cinematic-welcome .button-primary { background: linear-gradient(140deg,#edf7ff55,#a8c5f233); color: #f4f8ff; }
 .cinematic-welcome .whats-new-art-panel { background: #11203944; }
 .cinematic-welcome .whats-new-icon { border-radius: 14px; background: linear-gradient(145deg,#d4e7ff24,#afc9f70d); box-shadow: inset 0 1px #fff4; }
-@keyframes opal-stage-arrive { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes opal-stage-arrive { from { transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes opal-tide { from { transform: translate3d(-2%,0,0) rotate(-20deg); } to { transform: translate3d(24%,18%,0) rotate(35deg); } }
 @keyframes opal-foil { to { transform: translateX(30%); } }
 @keyframes opal-left-float { to { transform: translate(-108px,-12px) rotateY(18deg) rotate(-10deg) scale(.87); } }
@@ -129,7 +129,7 @@
 /* Arrival: the emblem is a short launch gesture; the library becomes the hero. */
 .opal-arrival { position: relative; min-height: min(640px, calc(100dvh - 100px)); padding: 30px 16px; display: grid; place-items: center; }
 .opal-arrival-content { display: flex; flex-direction: column; align-items: center; width: 100%; transition: opacity .5s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
-.opal-arrival.is-opening .opal-arrival-content { opacity: 0; transform: translateY(18px) scale(.98); }
+.opal-arrival.is-opening .opal-arrival-content { transform: translateY(18px) scale(.98); }
 .opal-arrival-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 34px; color: #d9e7fa; font-size: 13px; letter-spacing: .23em; }
 .opal-arrival-brand img { width: 26px; height: 26px; object-fit: contain; }
 .opal-arrival-carousel { width: min(100%, 700px); height: 260px; position: relative; perspective: 1100px; margin-bottom: 28px; }
@@ -154,8 +154,6 @@
 .opal-launch-mark { position: absolute; width: 180px; height: 180px; left: calc(50% - 90px); top: calc(50% - 90px); perspective: 800px; pointer-events: none; animation: opal-launch-release 1.9s cubic-bezier(.5,0,.3,1) both; }
 .opal-launch-mark img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 16px 28px #a9cffa33); }
 .opal-launch-mark > div { position: absolute; inset: -30%; border-radius: 50%; background: conic-gradient(#8fe4f02e,#d9b3ec55,#99bbfa33,#8fe4f02e); filter: blur(30px); z-index: -1; }
-.opal-launch-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-.opal-arrival.is-leaving .opal-arrival-content { opacity: 0; transform: translateY(-10px) scale(1.015); }
 @keyframes opal-launch-release { 0% { opacity: 0; transform: rotateY(-60deg) rotate(-25deg) scale(.5); } 25% {opacity: 1;} 60% {opacity: 1;transform: rotateY(20deg) rotate(8deg) scale(1);} 100% {opacity: 0;transform: rotate(100deg) scale(6);filter: blur(18px);} }
 @media (max-height: 700px) { .opal-arrival {padding-block: 12px;} .opal-arrival-brand {margin-bottom: 18px;} .opal-arrival-carousel {height: 215px; transform: scale(.83); margin-bottom:0;} .opal-arrival-continue {margin-top:20px;} }
 @media (prefers-reduced-motion: reduce) { .opal-arrival-content {transition: none;} }

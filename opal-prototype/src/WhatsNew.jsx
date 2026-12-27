@@ -1,17 +1,14 @@
 import React, { useState } from "react";
 import { ArrowsLeftRight, Headphones, Sparkle, Wrench } from "@phosphor-icons/react";
 import "./whats-new.css";
+import { WHATS_NEW_RELEASE } from "./release-info.js";
+export { WHATS_NEW_RELEASE } from "./release-info.js";
 
-export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.6.1",
-  label: "Alpha 6.1",
-  summary: "Smarter library loading, lighter audio analysis, and easier A/B switching.",
-};
 const highlights = [
   {Icon:Sparkle,title:"OPTIMIZATION!!!",detail:"we all love optimization. right chat? right?! yo is ts on?"},
   {Icon:Headphones,title:"Less work behind the scenes",detail:"Leaner library reads, smarter refreshes, better waveform caching, and more heavy lifting off the main thread."},
   {Icon:ArrowsLeftRight,title:"Compare shortcuts",detail:"Use the left and right arrow keys to switch between A and B, with lighter playback updates behind the scenes. (ty shaz)"},
-  {Icon:Wrench,title:"A few little tidy-ups",detail:"Artist credits sit just below the track title, and single-version workspaces get a cleaner button layout."},
+  {Icon:Wrench,title:"A few little tidy-ups",detail:"Fixed a few UI inconsistencies and a welcome screen bug that could leave you staring at the background."},
 ];
 
 function ReleasePreview() {

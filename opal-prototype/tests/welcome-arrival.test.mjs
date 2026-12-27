@@ -10,10 +10,18 @@ function fixture(reduced=false){
 test('ordinary launches never run the welcome arrival; explicit dismissal runs once',()=>{
   const f=fixture();f.controller.update(false);assert.deepEqual(f.phases,[]);
   f.controller.update(true);assert.deepEqual(f.phases,['waiting']);
-  f.controller.update(false);f.frame();assert.deepEqual(f.phases,['waiting']);
-  f.frame();assert.deepEqual(f.phases,['waiting','arriving']);
+  f.controller.update(false);f.frame();assert.deepEqual(f.phases,['waiting','idle']);
+  f.frame();assert.deepEqual(f.phases,['waiting','idle','arriving']);
   for(const done of f.timers.values())done();assert.equal(f.phases.at(-1),'idle');
   f.controller.update(false);assert.equal(f.frames.size,0);
+});
+test('dropped animation frames cannot leave the library hidden after dismissal',()=>{
+  const f=fixture();f.controller.update(true);f.controller.update(false);
+  assert.equal(f.phases.at(-1),'idle');
+  // No frame callbacks run, as when a WebView is suspended during relaunch.
+  assert.equal(f.frames.size,1);
+  f.controller.dispose();
+  assert.equal(f.phases.at(-1),'idle');
 });
 test('welcome to release-card handoff cancels the intermediate reveal',()=>{
   const f=fixture();f.controller.update(true);f.controller.update(false);f.frame();
