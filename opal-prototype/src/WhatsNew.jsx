@@ -1,43 +1,38 @@
-import React from "react";
-import { ArrowsLeftRight, Check, Headphones, Play, Repeat, SlidersHorizontal, Sparkle, Wrench } from "@phosphor-icons/react";
+import React, { useState } from "react";
+import { ArrowsLeftRight, Headphones, Sparkle, Wrench } from "@phosphor-icons/react";
 import "./whats-new.css";
 
 export const WHATS_NEW_RELEASE = {
-  version: "0.1.0-alpha.6",
-  label: "Alpha 6",
-  summary: "Compare versions, capture moments, and review your mixes.",
+  version: "0.1.0-alpha.6.1",
+  label: "Alpha 6.1",
+  summary: "Smarter library loading, lighter audio analysis, and easier A/B switching.",
 };
 const highlights = [
-  {Icon:ArrowsLeftRight,title:"Compare versions",detail:"Switch seamlessly between versions, loop sections, adjust timing, and match loudness."},
-  {Icon:Headphones,title:"Moments & Review",detail:"Keep timestamped notes in a dedicated Moments panel, then review, resolve, and pick up where you left off."},
-  {Icon:SlidersHorizontal,title:"Track workspace & credits",detail:"Manage versions, key, and BPM, with editable track details and optional artist credits for tracks and projects."},
-  {Icon:Sparkle,title:"Refreshed welcome",detail:"A new animated introduction with a refreshed welcome experience."},
-  {Icon:Wrench,title:"Bug fixes & improvements",detail:"Simpler imports, smoother playback, consistent theme colors, and refined layouts throughout."},
+  {Icon:Sparkle,title:"OPTIMIZATION!!!",detail:"we all love optimization. right chat? right?! yo is ts on?"},
+  {Icon:Headphones,title:"Less work behind the scenes",detail:"Leaner library reads, smarter refreshes, better waveform caching, and more heavy lifting off the main thread."},
+  {Icon:ArrowsLeftRight,title:"Compare shortcuts",detail:"Use the left and right arrow keys to switch between A and B, with lighter playback updates behind the scenes. (ty shaz)"},
+  {Icon:Wrench,title:"A few little tidy-ups",detail:"Artist credits sit just below the track title, and single-version workspaces get a cleaner button layout."},
 ];
 
 function ReleasePreview() {
-  return <div className="whats-new-art-panel" aria-hidden="true"><div className="whats-new-profile-preview">
-    <div className="release-compare a6-content">
-      <span className="a6-kicker">Listening workspace</span><h2>Compare</h2>
-      <div className="a6-pair">{["Mix 04", "Mix 05"].map((name, i) => <div key={name} className={"a6-version " + (!i ? "selected" : "")}>
-        <span className="a6-kicker">{i ? "B" : "A"}</span><strong>{name}</strong>
+  const [selected, setSelected] = useState(0);
+  return <div className="whats-new-art-panel">
+    <div className="release-compare-demo" role="group" aria-label="Compare preview" onKeyDown={event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSelected(event.key === "ArrowLeft" ? 0 : 1);
+    }}>
+      <div className="release-compare-heading"><h3>Compare</h3><ArrowsLeftRight size={20} aria-hidden="true" /></div>
+      <div className="release-compare-versions">{["Mix 01", "Mix 02"].map((name, index) => <button key={name} type="button" aria-label={`Preview version ${index ? "B" : "A"}`} aria-pressed={selected === index} onClick={() => setSelected(index)}>
+        <span>{index ? "B" : "A"}<i aria-hidden="true" /></span><strong>{name}</strong>
+      </button>)}</div>
+      <div className="release-compare-waves" aria-hidden="true">{[0, 1].map(version => <div className={selected === version ? "is-selected" : ""} key={version}>
+        <span>{version ? "B" : "A"}</span><div>{Array.from({length: 38}, (_, index) => <i key={index} style={{height: `${14 + ((index * 23 + version * 17) % 67)}%`}} />)}</div>
       </div>)}</div>
-      <div className="a6-surface"><div className="a6-transport"><span className="release-compare-switch">A / B</span><Play size={15} weight="fill"/></div>
-        <svg className="release-compare-wave" viewBox="0 0 240 42" preserveAspectRatio="none">
-          {Array.from({length: 60}, (_, i) => {const h = 4 + 30 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .19));
-            return <rect key={i} x={i * 4 + 1} y={(42 - h) / 2} width="2" height={h} rx="1"/>;})}
-        </svg><span className="release-compare-loop"><Repeat size={12}/> Loop</span>
-      </div>
-      <span className="release-compare-current"><Check size={13}/> Make current</span>
+      <div className="release-compare-shortcut" aria-hidden="true"><kbd>←</kbd><span>Switch versions</span><kbd>→</kbd></div>
     </div>
-    <div className="release-moments">
-      <div className="release-moments-heading"><strong>Moments</strong><span><Headphones size={11}/>Review</span></div>
-      {[{time:"0:42",note:"Bring the vocal down",state:"Change",tone:"change"},{time:"1:18",note:"Keep this take",state:"Keep",tone:"keep"}].map(moment=><div className="release-moment-row" key={moment.time}>
-        <span className="release-moment-time"><Play size={9} weight="fill"/>{moment.time}</span>
-        <span className="release-moment-note"><strong>{moment.note}</strong><small className={"release-moment-state is-"+moment.tone}>{moment.state}</small></span>
-      </div>)}
-    </div>
-  </div></div>;
+  </div>;
 }
 export function WhatsNew({onClose}) {
   return <div className="whats-new-layout"><ReleasePreview/><div className="whats-new-copy">

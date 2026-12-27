@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight} from '@phosphor-icons/react';
 import {DialogFrame} from './DialogFrame.jsx';
 import {OnboardingAmbient} from './OnboardingAmbient.jsx';
+import {WHATS_NEW_RELEASE} from './WhatsNew.jsx';
 import './cinematic-welcome.css';
 
 export function CinematicWelcome({mode,projects=[],skipIntro=false,onIntroComplete,onClose,children}) {
@@ -49,7 +50,7 @@ export function CinematicWelcome({mode,projects=[],skipIntro=false,onIntroComple
           return <div className={`opal-arrival-card arrival-card-${i}`} data-offset={i-2} key={item.file}><div className="opal-arrival-art"><img src={`/artwork/welcome/${item.file}.png`} alt="" onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src='/artwork/opal-default-cover.png';}}/></div><div className="opal-arrival-meta"><strong>{item.title}</strong><small>{`${item.count} ${item.count===1?"track":"tracks"}`}</small></div></div>;
         })}</div>
         <div className="opal-arrival-copy"><h2 id={splash?undefined:"opal-intro-title"}>{mode==='welcome'?'Welcome to OPAL.':'A new chapter for your music.'}</h2><p>{mode==='welcome'?'A home for every version.':'Compare, reflect, and find your next version.'}</p></div>
-        <button className="opal-arrival-continue" type="button" disabled={departing} onClick={enter}>{mode==='welcome'?'Explore OPAL':'Explore Alpha 6'}<span><ArrowRight size={15}/></span></button>
+        <button className="opal-arrival-continue" type="button" disabled={departing} onClick={enter}>{mode==='welcome'?'Explore OPAL':`Explore ${WHATS_NEW_RELEASE.label}`}<span><ArrowRight size={15}/></span></button>
       </div>
       {splash && <h2 className="opal-launch-title" id="opal-intro-title">OPAL</h2>}
     </div>:<div ref={contentRef} className="opal-experience-content" inert={exiting || undefined}>{presented}</div>}
