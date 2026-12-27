@@ -17,7 +17,7 @@ use rusqlite::{backup::Backup, params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use symphonia::core::{
-    audio::SampleBuffer, codecs::DecoderOptions, errors::Error as AudioDecodeError,
+    codecs::DecoderOptions, errors::Error as AudioDecodeError,
     formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint,
 };
 use symphonia::default::{get_codecs, get_probe};
@@ -26,6 +26,10 @@ use tauri_plugin_log::RotationStrategy;
 use uuid::Uuid;
 
 mod alpha_six;
+mod audio_samples;
+use audio_samples::InterleavedSamples;
+mod library_read;
+use library_read::{load_project, load_projects};
 mod appearance;
 mod moment_undo;
 mod project_transfer;
@@ -517,6 +521,18 @@ fn lock_library_operation() -> Result<MutexGuard<'static, ()>, String> {
     LIBRARY_OPERATION_LOCK
         .lock()
         .map_err(|_| "OPAL could not safely serialize this library operation.".to_string())
+}
+
+// Both filesystem work and waiting for the library mutex belong on blocking
+// workers, never on the webview thread or the async executor's worker threads.
+async fn run_library_task<T, F>(label: &'static str, task: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| format!("{label} stopped unexpectedly: {error}"))?
 }
 
 fn database_integrity(connection: &Connection) -> Result<(), String> {
@@ -1244,8 +1260,13 @@ fn extract_audio_metadata(path: &Path) -> Result<AudioMetadata, String> {
     })
 }
 
+#[cfg(test)]
 fn decode_audio_waveform(path: &Path, length: usize) -> Result<Vec<u8>, String> {
     let source = File::open(path).map_err(|error| format!("Could not open audio file: {error}"))?;
+    decode_audio_waveform_source(source, path, length)
+}
+
+fn decode_audio_waveform_source(source: File, path: &Path, length: usize) -> Result<Vec<u8>, String> {
     let extension = extension(path);
     let mut hint = Hint::new();
     hint.with_extension(&extension);
@@ -1274,6 +1295,7 @@ fn decode_audio_waveform(path: &Path, length: usize) -> Result<Vec<u8>, String> 
     let mut peak_buckets = Vec::<f32>::new();
     let mut frames_decoded = 0_u64;
     let bucket_frames = u64::from((sample_rate / 20).max(1));
+    let mut samples = InterleavedSamples::default();
 
     loop {
         let packet = match reader.format.next_packet() {
@@ -1302,9 +1324,7 @@ fn decode_audio_waveform(path: &Path, length: usize) -> Result<Vec<u8>, String> 
         if channel_count == 0 {
             return Err("OPAL couldn’t read the channel layout for this audio file.".to_string());
         }
-        let mut samples = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-        samples.copy_interleaved_ref(decoded);
-        let interleaved = samples.samples();
+        let interleaved = samples.copy(decoded);
         for (frame_offset, frame) in interleaved.chunks(channel_count).enumerate() {
             let peak = frame
                 .iter()
@@ -1432,6 +1452,7 @@ fn moment_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MomentDto> {
     })
 }
 
+#[cfg(test)]
 fn load_track_moments(connection: &Connection, track_id: &str) -> Result<Vec<MomentDto>, String> {
     let mut statement = connection
         .prepare(
@@ -1459,6 +1480,7 @@ fn transition_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TransitionDt
     })
 }
 
+#[cfg(test)]
 fn load_project_transitions(
     connection: &Connection,
     project_id: &str,
@@ -1477,134 +1499,6 @@ fn load_project_transitions(
     Ok(transitions)
 }
 
-fn load_project(
-    connection: &Connection,
-    roots: &StorageRoots,
-    project_id: &str,
-) -> Result<ProjectDto, String> {
-    let project = connection
-    .query_row(
-      "SELECT id, title, description, artwork_ref, created_at, updated_at FROM projects WHERE id = ?1",
-      params![project_id],
-      |row| {
-        Ok((
-          row.get::<_, String>(0)?,
-          row.get::<_, String>(1)?,
-          row.get::<_, String>(2)?,
-          row.get::<_, Option<String>>(3)?,
-          row.get::<_, i64>(4)?,
-          row.get::<_, i64>(5)?,
-        ))
-      },
-    )
-    .optional()
-    .map_err(|error| format!("Could not load project: {error}"))?
-    .ok_or_else(|| "Project no longer exists.".to_string())?;
-
-    let mut statement = connection
-        .prepare(
-            "SELECT
-                t.id,
-                t.project_id,
-                COALESCE(t.group_id, t.id) AS group_id,
-                COALESCE(g.title, t.title) AS group_title,
-                t.title AS source_title,
-                COALESCE(g.position, t.position) AS group_position,
-                COALESCE(t.version_name, 'Original') AS version_name,
-                COALESCE(t.version_position, 0) AS version_position,
-                COALESCE(t.is_current, 1) AS is_current,
-                (
-                    SELECT COUNT(*)
-                    FROM tracks sibling
-                    WHERE COALESCE(sibling.group_id, sibling.id) = COALESCE(t.group_id, t.id)
-                ) AS version_count,
-                t.duration_ms,
-                t.format,
-                t.managed_file_ref,
-                COALESCE(g.created_at, t.created_at) AS group_created_at,
-                (SELECT MAX(sibling.created_at)
-                 FROM tracks sibling
-                 WHERE COALESCE(sibling.group_id, sibling.id) = COALESCE(t.group_id, t.id)) AS group_updated_at,
-                t.file_created_at,
-                t.file_modified_at,
-                t.original_file_name,
-                t.source_kind,
-                t.provider_track_id,
-                t.provider_url,
-                t.provider_storefront,
-                t.provider_artist_name,
-                t.provider_artwork_url,
-                COALESCE(g.artist, '')
-             FROM tracks t
-             LEFT JOIN track_groups g ON g.id = t.group_id
-             WHERE t.project_id = ?1
-             ORDER BY COALESCE(g.position, t.position) ASC,
-                      COALESCE(t.version_position, 0) ASC,
-                      t.position ASC",
-        )
-        .map_err(|error| format!("Could not load project tracks: {error}"))?;
-    let tracks = statement
-        .query_map(params![project_id], |row| track_from_row(row, roots))
-        .map_err(|error| format!("Could not read project tracks: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("Could not decode project tracks: {error}"))?;
-    let mut tracks = tracks;
-    for track in &mut tracks {
-        track.note = load_track_note(connection, &track.id)?;
-        track.moments = load_track_moments(connection, &track.id)?;
-    }
-    let project_note = load_project_note(connection, project_id)?;
-    let transitions = load_project_transitions(connection, project_id)?;
-    let group_count = tracks
-        .iter()
-        .map(|track| track.group_id.as_str())
-        .collect::<HashSet<_>>()
-        .len();
-    let duration_ms = tracks
-        .iter()
-        .filter(|track| track.is_current)
-        .map(|track| track.duration_ms)
-        .sum();
-    let artwork_path = project
-        .3
-        .as_ref()
-        .map(|reference| roots.root.join(reference))
-        .filter(|path| path.is_file());
-    Ok(ProjectDto {
-        artist: connection.query_row("SELECT artist FROM projects WHERE id=?1", [project_id], |r| r.get(0)).map_err(|e| e.to_string())?,
-        id: project.0,
-        title: project.1,
-        description: project.2,
-        artwork_ref: project.3,
-        artwork_path: artwork_path.map(|path| path.to_string_lossy().into_owned()),
-        created_at: project.4,
-        updated_at: project.5,
-        year: year_label(project.4),
-        updated: updated_label(project.5),
-        type_label: project_type(group_count),
-        count: group_count,
-        duration_ms,
-        duration: format_project_duration(duration_ms),
-        tracks,
-        project_note,
-        transitions,
-    })
-}
-
-fn load_projects(roots: &StorageRoots) -> Result<Vec<ProjectDto>, String> {
-    let connection = open_database(&roots.db_path)?;
-    let mut statement = connection
-        .prepare("SELECT id FROM projects ORDER BY updated_at DESC, created_at DESC")
-        .map_err(|error| format!("Could not load OPAL projects: {error}"))?;
-    let ids = statement
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|error| format!("Could not read OPAL projects: {error}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("Could not decode OPAL projects: {error}"))?;
-    ids.iter()
-        .map(|id| load_project(&connection, roots, id))
-        .collect()
-}
 
 fn capsule_response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CapsuleResponseDto> {
     Ok(CapsuleResponseDto {
@@ -2017,7 +1911,7 @@ fn commit_imported_track(
 }
 
 #[tauri::command(rename = "createMoment", rename_all = "camelCase")]
-fn create_moment(
+async fn create_moment(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
@@ -2025,6 +1919,7 @@ fn create_moment(
     state: String,
     text: Option<String>,
 ) -> Result<ProjectDto, String> {
+    run_library_task("create_moment", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let state = state.trim().to_lowercase();
@@ -2068,10 +1963,11 @@ fn create_moment(
     let after = moment_undo::capture(&connection, &moment_id)?;
     moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 #[tauri::command(rename = "updateMoment", rename_all = "camelCase")]
-fn update_moment(
+async fn update_moment(
     app: tauri::AppHandle,
     project_id: String,
     moment_id: String,
@@ -2080,6 +1976,7 @@ fn update_moment(
     text: String,
     is_resolved: bool,
 ) -> Result<ProjectDto, String> {
+    run_library_task("update_moment", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let state = state.trim().to_lowercase();
@@ -2126,69 +2023,73 @@ fn update_moment(
     let after = moment_undo::capture(&connection, &moment_id)?;
     moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 #[tauri::command(rename = "deleteMoment", rename_all = "camelCase")]
-fn delete_moment(
+async fn delete_moment(
     app: tauri::AppHandle,
     project_id: String,
     moment_id: String,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    let before = moment_undo::capture(&connection, &moment_id)?;
-    let transaction = connection
-        .transaction()
-        .map_err(|error| format!("Could not begin moment removal: {error}"))?;
+    run_library_task("delete_moment", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        let before = moment_undo::capture(&connection, &moment_id)?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not begin moment removal: {error}"))?;
 
-    let exists: bool = transaction
-        .query_row(
-            "SELECT EXISTS(
+        let exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
                 SELECT 1 FROM moments
                 JOIN tracks ON tracks.id = moments.track_id
                 WHERE moments.id = ?1 AND tracks.project_id = ?2
             )",
-            params![moment_id, project_id],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Could not verify moment: {error}"))?;
-    if !exists {
-        return Err("Moment no longer exists in this project.".to_string());
-    }
+                params![moment_id, project_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Could not verify moment: {error}"))?;
+        if !exists {
+            return Err("Moment no longer exists in this project.".to_string());
+        }
 
-    let timestamp = now_ms();
-    transaction
-        .execute(
-            "UPDATE listening_capsules SET updated_at = ?1
+        let timestamp = now_ms();
+        transaction
+            .execute(
+                "UPDATE listening_capsules SET updated_at = ?1
              WHERE id IN (SELECT capsule_id FROM capsule_responses WHERE moment_id = ?2)",
-            params![timestamp, moment_id],
-        )
-        .map_err(|error| format!("Could not update affected Capsule: {error}"))?;
-    transaction
-        .execute(
-            "DELETE FROM moments
+                params![timestamp, moment_id],
+            )
+            .map_err(|error| format!("Could not update affected Capsule: {error}"))?;
+        transaction
+            .execute(
+                "DELETE FROM moments
              WHERE id = ?1 AND track_id IN (SELECT id FROM tracks WHERE project_id = ?2)",
-            params![moment_id, project_id],
-        )
-        .map_err(|error| format!("Could not remove moment: {error}"))?;
-    transaction
-        .execute(
-            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
-            params![timestamp, project_id],
-        )
-        .map_err(|error| format!("Could not update project timestamp: {error}"))?;
-    transaction
-        .commit()
-        .map_err(|error| format!("Could not commit moment removal: {error}"))?;
+                params![moment_id, project_id],
+            )
+            .map_err(|error| format!("Could not remove moment: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![timestamp, project_id],
+            )
+            .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not commit moment removal: {error}"))?;
 
-    let after = moment_undo::capture(&connection, &moment_id)?;
-    moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
-    load_project(&connection, &roots, &project_id)
+        let after = moment_undo::capture(&connection, &moment_id)?;
+        moment_undo::record(&roots.db_path, &project_id, &moment_id, before, after);
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "updateTransition", rename_all = "camelCase")]
-fn update_transition(
+async fn update_transition(
     app: tauri::AppHandle,
     project_id: String,
     from_group_id: String,
@@ -2196,6 +2097,7 @@ fn update_transition(
     gap_ms: i64,
     note: String,
 ) -> Result<ProjectDto, String> {
+    run_library_task("update_transition", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     if from_group_id == to_group_id {
@@ -2237,6 +2139,7 @@ fn update_transition(
         )
         .map_err(|error| format!("Could not update project timestamp: {error}"))?;
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 fn capsule_local_group_id(
@@ -2261,7 +2164,7 @@ fn capsule_local_group_id(
 }
 
 #[tauri::command(rename = "createCapsule", rename_all = "camelCase")]
-fn create_capsule(
+async fn create_capsule(
     app: tauri::AppHandle,
     project_id: String,
     track_ids: Vec<String>,
@@ -2271,6 +2174,7 @@ fn create_capsule(
     title: Option<String>,
     message: Option<String>,
 ) -> Result<CapsuleDto, String> {
+    run_library_task("create_capsule", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     if track_ids.is_empty() {
@@ -2341,44 +2245,51 @@ fn create_capsule(
         .commit()
         .map_err(|error| format!("Could not commit capsule: {error}"))?;
     load_capsule(&connection, &roots, &capsule_id)
+    }).await
 }
 
 #[tauri::command(rename = "getCapsule", rename_all = "camelCase")]
-fn get_capsule(
+async fn get_capsule(
     app: tauri::AppHandle,
     capsule_id: String,
     password: Option<String>,
 ) -> Result<CapsuleDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let connection = open_database(&roots.db_path)?;
-    ensure_capsule_access(&connection, &capsule_id, password.as_deref())?;
-    load_capsule(&connection, &roots, &capsule_id)
+    run_library_task("get_capsule", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let connection = open_database(&roots.db_path)?;
+        ensure_capsule_access(&connection, &capsule_id, password.as_deref())?;
+        load_capsule(&connection, &roots, &capsule_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "listCapsules", rename_all = "camelCase")]
-fn list_capsules(
+async fn list_capsules(
     app: tauri::AppHandle,
     project_id: String,
 ) -> Result<Vec<CapsuleSummaryDto>, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let connection = open_database(&roots.db_path)?;
-    let project_exists: bool = connection
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
-            params![project_id],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Could not verify capsule project: {error}"))?;
-    if !project_exists {
-        return Err("Project no longer exists.".to_string());
-    }
-    list_capsule_summaries(&connection, &project_id)
+    run_library_task("list_capsules", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let connection = open_database(&roots.db_path)?;
+        let project_exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1)",
+                params![project_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Could not verify capsule project: {error}"))?;
+        if !project_exists {
+            return Err("Project no longer exists.".to_string());
+        }
+        list_capsule_summaries(&connection, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "addCapsuleResponse", rename_all = "camelCase")]
-fn add_capsule_response(
+async fn add_capsule_response(
     app: tauri::AppHandle,
     capsule_id: String,
     track_id: String,
@@ -2387,6 +2298,7 @@ fn add_capsule_response(
     text: String,
     password: Option<String>,
 ) -> Result<CapsuleDto, String> {
+    run_library_task("add_capsule_response", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let state = state.trim().to_lowercase();
@@ -2455,6 +2367,7 @@ fn add_capsule_response(
         .commit()
         .map_err(|error| format!("Could not commit capsule response: {error}"))?;
     load_capsule(&connection, &roots, &capsule_id)
+    }).await
 }
 
 fn safe_managed_path(roots: &StorageRoots, managed_path: &str) -> Result<PathBuf, String> {
@@ -2665,9 +2578,25 @@ impl ImportState {
 }
 
 #[tauri::command(rename = "listProjects", rename_all = "camelCase")]
-fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectDto>, String> {
-    let roots = prepare_storage(&app)?;
-    load_projects(&roots)
+async fn list_projects(app: tauri::AppHandle) -> Result<Vec<ProjectDto>, String> {
+    run_library_task("list_projects", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        load_projects(&roots)
+    })
+    .await
+}
+
+#[tauri::command(rename = "getProject", rename_all = "camelCase")]
+async fn get_project(app: tauri::AppHandle, project_id: String) -> Result<ProjectDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let connection = open_database(&roots.db_path)?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
+    .map_err(|error| format!("Could not load project: {error}"))?
 }
 
 #[tauri::command(rename = "appleMusicStatus")]
@@ -2923,10 +2852,11 @@ fn validate_apple_music_track(input: &AppleMusicTrackInput) -> Result<(), String
 }
 
 #[tauri::command(rename = "addAppleMusicTrack", rename_all = "camelCase")]
-fn add_apple_music_track(
+async fn add_apple_music_track(
     app: tauri::AppHandle,
     input: AppleMusicTrackInput,
 ) -> Result<ProjectDto, String> {
+    run_library_task("add_apple_music_track", move || {
     validate_apple_music_track(&input)?;
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
@@ -3008,14 +2938,16 @@ fn add_apple_music_track(
         .commit()
         .map_err(|error| format!("Could not finish Apple Music track import: {error}"))?;
     load_project(&connection, &roots, &input.project_id)
+    }).await
 }
 
 #[tauri::command(rename = "addAppleMusicTracks", rename_all = "camelCase")]
-fn add_apple_music_tracks(
+async fn add_apple_music_tracks(
     app: tauri::AppHandle,
     project_id: String,
     songs: Vec<AppleMusicTrackInput>,
 ) -> Result<AppleMusicBatchImportResult, String> {
+    run_library_task("add_apple_music_tracks", move || {
     if songs.is_empty() || songs.len() > 2_000 {
         return Err("Select between 1 and 2,000 Apple Music songs.".to_string());
     }
@@ -3126,6 +3058,7 @@ fn add_apple_music_tracks(
         added_count,
         duplicate_count,
     })
+    }).await
 }
 
 fn validate_spotify_track(input: &SpotifyTrackInput) -> Result<(), String> {
@@ -3153,7 +3086,11 @@ fn validate_spotify_track(input: &SpotifyTrackInput) -> Result<(), String> {
 }
 
 #[tauri::command(rename = "addSpotifyLinkTrack", rename_all = "camelCase")]
-fn add_spotify_link_track(app: tauri::AppHandle, input: SpotifyTrackInput) -> Result<ProjectDto, String> {
+async fn add_spotify_link_track(
+    app: tauri::AppHandle,
+    input: SpotifyTrackInput,
+) -> Result<ProjectDto, String> {
+    run_library_task("add_spotify_link_track", move || {
     validate_spotify_track(&input)?;
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
@@ -3190,54 +3127,70 @@ fn add_spotify_link_track(app: tauri::AppHandle, input: SpotifyTrackInput) -> Re
         .map_err(|error| format!("Could not update the project: {error}"))?;
     transaction.commit().map_err(|error| format!("Could not finish Spotify link import: {error}"))?;
     load_project(&connection, &roots, &input.project_id)
+    }).await
 }
 
 #[tauri::command(rename = "previewProjectPackage", rename_all = "camelCase")]
-fn preview_project_package(
+async fn preview_project_package(
     app: tauri::AppHandle,
     project_id: String,
 ) -> Result<project_transfer::ProjectPackagePreview, String> {
-    let roots = prepare_storage(&app)?;
-    project_transfer::preview_project_package(&roots, &project_id)
+    run_library_task("preview_project_package", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        project_transfer::preview_project_package(&roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "exportProjectPackage", rename_all = "camelCase")]
-fn export_project_package(
+async fn export_project_package(
     app: tauri::AppHandle,
     project_id: String,
     destination: String,
 ) -> Result<String, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    project_transfer::export_project_package(&roots, &project_id, &destination)
+    run_library_task("export_project_package", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        project_transfer::export_project_package(&roots, &project_id, &destination)
+    })
+    .await
 }
 
 #[tauri::command(rename = "previewMobileReview", rename_all = "camelCase")]
-fn preview_mobile_review(
+async fn preview_mobile_review(
     app: tauri::AppHandle,
     source_path: String,
 ) -> Result<project_transfer::MobileReviewPreview, String> {
-    let roots = prepare_storage(&app)?;
-    project_transfer::preview_mobile_review(&roots, &source_path)
+    run_library_task("preview_mobile_review", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        project_transfer::preview_mobile_review(&roots, &source_path)
+    })
+    .await
 }
 
 #[tauri::command(rename = "importMobileReview", rename_all = "camelCase")]
-fn import_mobile_review(
+async fn import_mobile_review(
     app: tauri::AppHandle,
     source_path: String,
 ) -> Result<project_transfer::MobileReviewPreview, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    project_transfer::import_mobile_review(&roots, &source_path)
+    run_library_task("import_mobile_review", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        project_transfer::import_mobile_review(&roots, &source_path)
+    })
+    .await
 }
 
 #[tauri::command(rename = "createProject", rename_all = "camelCase")]
-fn create_project(
+async fn create_project(
     app: tauri::AppHandle,
     title: String,
     description: Option<String>,
     artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    run_library_task("create_project", move || {
     if artist.as_ref().is_some_and(|a| a.chars().count() > 200) { return Err("Keep the artist name within 200 characters.".into()); }
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
@@ -3255,16 +3208,18 @@ fn create_project(
     )
     .map_err(|error| format!("Could not create project: {error}"))?;
     load_project(&connection, &roots, &id)
+    }).await
 }
 
 #[tauri::command(rename = "updateProject", rename_all = "camelCase")]
-fn update_project(
+async fn update_project(
     app: tauri::AppHandle,
     project_id: String,
     title: String,
     description: String,
     artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    run_library_task("update_project", move || {
     if artist.as_ref().is_some_and(|a| a.chars().count() > 200) {return Err("Keep the artist name within 200 characters.".into());}
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
@@ -3283,16 +3238,18 @@ fn update_project(
         return Err("Project no longer exists.".to_string());
     }
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 #[tauri::command(rename = "updateTrackTitle", rename_all = "camelCase")]
-fn update_track_title(
+async fn update_track_title(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
     title: String,
     artist: Option<String>,
 ) -> Result<ProjectDto, String> {
+    run_library_task("update_track_title", move || {
     if title.chars().count() > 300 || artist.as_ref().is_some_and(|a| a.chars().count() > 200) {return Err("Track details are too long.".into());}
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
@@ -3331,146 +3288,154 @@ fn update_track_title(
         )
         .map_err(|error| format!("Could not update project timestamp: {error}"))?;
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 #[tauri::command(rename = "reorderTracks", rename_all = "camelCase")]
-fn reorder_tracks(
+async fn reorder_tracks(
     app: tauri::AppHandle,
     project_id: String,
     track_ids: Vec<String>,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    let expected_count: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM tracks WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Could not count project tracks: {error}"))?;
-    if expected_count as usize != track_ids.len() {
-        return Err(
-            "The track order is out of date. Reload the project and try again.".to_string(),
-        );
-    }
-    let unique_ids = track_ids.iter().collect::<HashSet<_>>();
-    if unique_ids.len() != track_ids.len() {
-        return Err("A track cannot appear twice in the order.".to_string());
-    }
-    let transaction = connection
-        .transaction()
-        .map_err(|error| format!("Could not begin track reorder: {error}"))?;
-    for track_id in &track_ids {
-        let belongs_to_project: bool = transaction
+    run_library_task("reorder_tracks", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        let expected_count: i64 = connection
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND project_id = ?2)",
-                params![track_id, project_id],
+                "SELECT COUNT(*) FROM tracks WHERE project_id = ?1",
+                params![project_id],
                 |row| row.get(0),
             )
-            .map_err(|error| format!("Could not validate track order: {error}"))?;
-        if !belongs_to_project {
-            return Err("The track order contains an unknown track.".to_string());
+            .map_err(|error| format!("Could not count project tracks: {error}"))?;
+        if expected_count as usize != track_ids.len() {
+            return Err(
+                "The track order is out of date. Reload the project and try again.".to_string(),
+            );
         }
-    }
-    transaction
-        .execute(
-            "UPDATE tracks SET position = -(position + 1) WHERE project_id = ?1",
-            params![project_id],
-        )
-        .map_err(|error| format!("Could not stage track order: {error}"))?;
-    for (position, track_id) in track_ids.iter().enumerate() {
+        let unique_ids = track_ids.iter().collect::<HashSet<_>>();
+        if unique_ids.len() != track_ids.len() {
+            return Err("A track cannot appear twice in the order.".to_string());
+        }
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not begin track reorder: {error}"))?;
+        for track_id in &track_ids {
+            let belongs_to_project: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND project_id = ?2)",
+                    params![track_id, project_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not validate track order: {error}"))?;
+            if !belongs_to_project {
+                return Err("The track order contains an unknown track.".to_string());
+            }
+        }
         transaction
             .execute(
-                "UPDATE tracks SET position = ?1 WHERE id = ?2 AND project_id = ?3",
-                params![position as i64, track_id, project_id],
+                "UPDATE tracks SET position = -(position + 1) WHERE project_id = ?1",
+                params![project_id],
             )
-            .map_err(|error| format!("Could not save track order: {error}"))?;
-    }
-    transaction
-        .execute(
-            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
-            params![now_ms(), project_id],
-        )
-        .map_err(|error| format!("Could not update project timestamp: {error}"))?;
-    transaction
-        .commit()
-        .map_err(|error| format!("Could not commit track order: {error}"))?;
-    load_project(&connection, &roots, &project_id)
+            .map_err(|error| format!("Could not stage track order: {error}"))?;
+        for (position, track_id) in track_ids.iter().enumerate() {
+            transaction
+                .execute(
+                    "UPDATE tracks SET position = ?1 WHERE id = ?2 AND project_id = ?3",
+                    params![position as i64, track_id, project_id],
+                )
+                .map_err(|error| format!("Could not save track order: {error}"))?;
+        }
+        transaction
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![now_ms(), project_id],
+            )
+            .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not commit track order: {error}"))?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "reorderTrackGroups", rename_all = "camelCase")]
-fn reorder_track_groups(
+async fn reorder_track_groups(
     app: tauri::AppHandle,
     project_id: String,
     group_ids: Vec<String>,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    let expected_count: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM track_groups WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Could not count track groups: {error}"))?;
-    if expected_count as usize != group_ids.len() {
-        return Err(
-            "The track order is out of date. Reload the project and try again.".to_string(),
-        );
-    }
-    let unique_ids = group_ids.iter().collect::<HashSet<_>>();
-    if unique_ids.len() != group_ids.len() {
-        return Err("A track cannot appear twice in the order.".to_string());
-    }
-    let transaction = connection
-        .transaction()
-        .map_err(|error| format!("Could not begin track group reorder: {error}"))?;
-    for group_id in &group_ids {
-        let belongs_to_project: bool = transaction
+    run_library_task("reorder_track_groups", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        let expected_count: i64 = connection
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM track_groups WHERE id = ?1 AND project_id = ?2)",
-                params![group_id, project_id],
+                "SELECT COUNT(*) FROM track_groups WHERE project_id = ?1",
+                params![project_id],
                 |row| row.get(0),
             )
-            .map_err(|error| format!("Could not validate track group order: {error}"))?;
-        if !belongs_to_project {
-            return Err("The track order contains an unknown group.".to_string());
+            .map_err(|error| format!("Could not count track groups: {error}"))?;
+        if expected_count as usize != group_ids.len() {
+            return Err(
+                "The track order is out of date. Reload the project and try again.".to_string(),
+            );
         }
-    }
-    transaction
-        .execute(
-            "UPDATE track_groups SET position = -(position + 1) WHERE project_id = ?1",
-            params![project_id],
-        )
-        .map_err(|error| format!("Could not stage track group order: {error}"))?;
-    for (position, group_id) in group_ids.iter().enumerate() {
+        let unique_ids = group_ids.iter().collect::<HashSet<_>>();
+        if unique_ids.len() != group_ids.len() {
+            return Err("A track cannot appear twice in the order.".to_string());
+        }
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not begin track group reorder: {error}"))?;
+        for group_id in &group_ids {
+            let belongs_to_project: bool = transaction
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM track_groups WHERE id = ?1 AND project_id = ?2)",
+                    params![group_id, project_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not validate track group order: {error}"))?;
+            if !belongs_to_project {
+                return Err("The track order contains an unknown group.".to_string());
+            }
+        }
         transaction
             .execute(
-                "UPDATE track_groups SET position = ?1 WHERE id = ?2 AND project_id = ?3",
-                params![position as i64, group_id, project_id],
+                "UPDATE track_groups SET position = -(position + 1) WHERE project_id = ?1",
+                params![project_id],
             )
-            .map_err(|error| format!("Could not save track group order: {error}"))?;
-    }
-    transaction
-        .execute(
-            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
-            params![now_ms(), project_id],
-        )
-        .map_err(|error| format!("Could not update project timestamp: {error}"))?;
-    transaction
-        .commit()
-        .map_err(|error| format!("Could not commit track group order: {error}"))?;
-    load_project(&connection, &roots, &project_id)
+            .map_err(|error| format!("Could not stage track group order: {error}"))?;
+        for (position, group_id) in group_ids.iter().enumerate() {
+            transaction
+                .execute(
+                    "UPDATE track_groups SET position = ?1 WHERE id = ?2 AND project_id = ?3",
+                    params![position as i64, group_id, project_id],
+                )
+                .map_err(|error| format!("Could not save track group order: {error}"))?;
+        }
+        transaction
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![now_ms(), project_id],
+            )
+            .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not commit track group order: {error}"))?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "reorderTrackVersions", rename_all = "camelCase")]
-fn reorder_track_versions(
+async fn reorder_track_versions(
     app: tauri::AppHandle,
     project_id: String,
     track_ids: Vec<String>,
 ) -> Result<ProjectDto, String> {
+    run_library_task("reorder_track_versions", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let mut connection = open_database(&roots.db_path)?;
@@ -3541,51 +3506,58 @@ fn reorder_track_versions(
         .commit()
         .map_err(|error| format!("Could not commit version order: {error}"))?;
     load_project(&connection, &roots, &project_id)
+    }).await
 }
 
 #[tauri::command(rename = "renameTrackVersion", rename_all = "camelCase")]
-fn rename_track_version(
+async fn rename_track_version(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
     version_name: String,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let version_name = version_name.trim().to_string();
-    if version_name.is_empty() {
-        return Err("A version needs a name.".to_string());
-    }
-    let connection = open_database(&roots.db_path)?;
-    let changed = connection
-        .execute(
-            "UPDATE tracks SET version_name = ?1 WHERE id = ?2 AND project_id = ?3",
-            params![version_name, track_id, project_id],
-        )
-        .map_err(|error| format!("Could not rename track version: {error}"))?;
-    if changed == 0 {
-        return Err("Track version no longer exists in this project.".to_string());
-    }
-    connection
-        .execute(
-            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
-            params![now_ms(), project_id],
-        )
-        .map_err(|error| format!("Could not update project timestamp: {error}"))?;
-    load_project(&connection, &roots, &project_id)
+    run_library_task("rename_track_version", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let version_name = version_name.trim().to_string();
+        if version_name.is_empty() {
+            return Err("A version needs a name.".to_string());
+        }
+        let connection = open_database(&roots.db_path)?;
+        let changed = connection
+            .execute(
+                "UPDATE tracks SET version_name = ?1 WHERE id = ?2 AND project_id = ?3",
+                params![version_name, track_id, project_id],
+            )
+            .map_err(|error| format!("Could not rename track version: {error}"))?;
+        if changed == 0 {
+            return Err("Track version no longer exists in this project.".to_string());
+        }
+        connection
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![now_ms(), project_id],
+            )
+            .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "promoteTrackVersion", rename_all = "camelCase")]
-fn promote_track_version(
+async fn promote_track_version(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    promote_track_version_inner(&mut connection, &project_id, &track_id)?;
-    load_project(&connection, &roots, &project_id)
+    run_library_task("promote_track_version", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        promote_track_version_inner(&mut connection, &project_id, &track_id)?;
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 fn promote_track_version_inner(
@@ -3680,45 +3652,51 @@ fn delete_capsules_referencing_track(
 }
 
 #[tauri::command(rename = "getDeletionImpact", rename_all = "camelCase")]
-fn get_deletion_impact(
+async fn get_deletion_impact(
     app: tauri::AppHandle,
     project_id: String,
     track_id: Option<String>,
     whole_track: Option<bool>,
 ) -> Result<DeletionImpact, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let connection = open_database(&roots.db_path)?;
-    if let Some(track_id) = track_id.as_deref() {
-        let belongs_to_project: bool = connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND project_id = ?2)",
-                params![track_id, project_id],
-                |row| row.get(0),
-            )
-            .map_err(|error| format!("Could not verify version before deletion: {error}"))?;
-        if !belongs_to_project {
-            return Err("Track version no longer exists in this project.".to_string());
+    run_library_task("get_deletion_impact", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let connection = open_database(&roots.db_path)?;
+        if let Some(track_id) = track_id.as_deref() {
+            let belongs_to_project: bool = connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE id = ?1 AND project_id = ?2)",
+                    params![track_id, project_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Could not verify version before deletion: {error}"))?;
+            if !belongs_to_project {
+                return Err("Track version no longer exists in this project.".to_string());
+            }
         }
-    }
-    capsule_deletion_impact(
-        &connection,
-        &project_id,
-        track_id.as_deref(),
-        whole_track.unwrap_or(false),
-    )
+        capsule_deletion_impact(
+            &connection,
+            &project_id,
+            track_id.as_deref(),
+            whole_track.unwrap_or(false),
+        )
+    })
+    .await
 }
 
 #[tauri::command(rename = "deleteTrackVersion", rename_all = "camelCase")]
-fn delete_track_version(
+async fn delete_track_version(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    delete_track_version_inner(&mut connection, &roots, &project_id, &track_id)
+    run_library_task("delete_track_version", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        delete_track_version_inner(&mut connection, &roots, &project_id, &track_id)
+    })
+    .await
 }
 
 fn delete_track_version_inner(
@@ -3805,12 +3783,13 @@ fn delete_track_version_inner(
 }
 
 #[tauri::command(rename = "saveNote", rename_all = "camelCase")]
-fn save_note(
+async fn save_note(
     app: tauri::AppHandle,
     project_id: Option<String>,
     track_id: Option<String>,
     text: String,
 ) -> Result<NoteDto, String> {
+    run_library_task("save_note", move || {
     let _operation = lock_library_operation()?;
     if project_id.is_some() == track_id.is_some() {
         return Err("A note must belong to one project or one track.".to_string());
@@ -3873,97 +3852,110 @@ fn save_note(
     } else {
         unreachable!();
     }
+    }).await
 }
 
 #[tauri::command(rename = "deleteTrack", rename_all = "camelCase")]
-fn delete_track(
+async fn delete_track(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
     whole_track: Option<bool>,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    let transaction = connection
-        .transaction()
-        .map_err(|error| format!("Could not begin track removal: {error}"))?;
-    let managed_files = {
-        let mut statement = transaction
-            .prepare(
-                "SELECT id, managed_file_ref, group_id FROM tracks
+    run_library_task("delete_track", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("Could not begin track removal: {error}"))?;
+        let managed_files = {
+            let mut statement = transaction
+                .prepare(
+                    "SELECT id, managed_file_ref, group_id FROM tracks
                  WHERE project_id = ?1 AND (
                     id = ?2 OR (?3 AND COALESCE(group_id, id) = (
                         SELECT COALESCE(group_id, id) FROM tracks WHERE id = ?2 AND project_id = ?1
                     ))
                  )",
-            )
-            .map_err(|error| format!("Could not prepare track lookup: {error}"))?;
-        let rows = statement
-            .query_map(
-                params![project_id, track_id, whole_track.unwrap_or(false)],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                    ))
-                },
-            )
-            .map_err(|error| format!("Could not locate track: {error}"))?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|error| format!("Could not read track versions: {error}"))?
-    };
-    if managed_files.is_empty() {
-        return Err("Track no longer exists in this project.".to_string());
-    }
-    for (id, _, _) in &managed_files {
-        delete_capsules_referencing_track(&transaction, id)?;
-        transaction
-            .execute(
-                "DELETE FROM tracks WHERE id = ?1 AND project_id = ?2",
-                params![id, project_id],
-            )
-            .map_err(|error| format!("Could not remove track: {error}"))?;
-    }
-    if let Some(group_id) = &managed_files[0].2 {
-        transaction
-            .execute(
-                "DELETE FROM track_groups WHERE id = ?1 AND project_id = ?2
+                )
+                .map_err(|error| format!("Could not prepare track lookup: {error}"))?;
+            let rows = statement
+                .query_map(
+                    params![project_id, track_id, whole_track.unwrap_or(false)],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(2)?,
+                        ))
+                    },
+                )
+                .map_err(|error| format!("Could not locate track: {error}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("Could not read track versions: {error}"))?
+        };
+        if managed_files.is_empty() {
+            return Err("Track no longer exists in this project.".to_string());
+        }
+        for (id, _, _) in &managed_files {
+            delete_capsules_referencing_track(&transaction, id)?;
+            transaction
+                .execute(
+                    "DELETE FROM tracks WHERE id = ?1 AND project_id = ?2",
+                    params![id, project_id],
+                )
+                .map_err(|error| format!("Could not remove track: {error}"))?;
+        }
+        if let Some(group_id) = &managed_files[0].2 {
+            transaction
+                .execute(
+                    "DELETE FROM track_groups WHERE id = ?1 AND project_id = ?2
                  AND NOT EXISTS (SELECT 1 FROM tracks WHERE group_id = ?1)",
-                params![group_id, project_id],
+                    params![group_id, project_id],
+                )
+                .map_err(|error| format!("Could not remove the empty track group: {error}"))?;
+        }
+        transaction
+            .execute(
+                "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
+                params![now_ms(), project_id],
             )
-            .map_err(|error| format!("Could not remove the empty track group: {error}"))?;
-    }
-    transaction
-        .execute(
-            "UPDATE projects SET updated_at = ?1 WHERE id = ?2",
-            params![now_ms(), project_id],
-        )
-        .map_err(|error| format!("Could not update project timestamp: {error}"))?;
-    transaction
-        .commit()
-        .map_err(|error| format!("Could not commit track removal: {error}"))?;
-    // The record deletion is already committed. A cleanup failure must not report a false
-    // deletion failure; the helper queues any recoverable filesystem work for startup retry.
-    for (_, managed_file_ref, _) in managed_files {
-        let _ = remove_managed_file_if_unreferenced(&connection, &roots, &managed_file_ref);
-    }
-    load_project(&connection, &roots, &project_id)
+            .map_err(|error| format!("Could not update project timestamp: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Could not commit track removal: {error}"))?;
+        // The record deletion is already committed. A cleanup failure must not report a false
+        // deletion failure; the helper queues any recoverable filesystem work for startup retry.
+        for (_, managed_file_ref, _) in managed_files {
+            let _ = remove_managed_file_if_unreferenced(&connection, &roots, &managed_file_ref);
+        }
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 // Move or delete complete song groups as one operation, including every version.
 #[tauri::command(rename = "changeTrackGroups", rename_all = "camelCase")]
-fn change_track_groups(
+async fn change_track_groups(
     app: tauri::AppHandle,
     project_id: String,
     group_ids: Vec<String>,
     destination_id: Option<String>,
 ) -> Result<Vec<ProjectDto>, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let mut connection = open_database(&roots.db_path)?;
-    change_track_groups_inner(&mut connection, &roots, &project_id, &group_ids, destination_id.as_deref())
+    run_library_task("change_track_groups", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let mut connection = open_database(&roots.db_path)?;
+        change_track_groups_inner(
+            &mut connection,
+            &roots,
+            &project_id,
+            &group_ids,
+            destination_id.as_deref(),
+        )
+    })
+    .await
 }
 
 fn change_track_groups_inner(
@@ -4026,7 +4018,8 @@ fn change_track_groups_inner(
 }
 
 #[tauri::command(rename = "deleteProject", rename_all = "camelCase")]
-fn delete_project(app: tauri::AppHandle, project_id: String) -> Result<(), String> {
+async fn delete_project(app: tauri::AppHandle, project_id: String) -> Result<(), String> {
+    run_library_task("delete_project", move || {
     let _operation = lock_library_operation()?;
     let roots = prepare_storage(&app)?;
     let mut connection = open_database(&roots.db_path)?;
@@ -4086,107 +4079,118 @@ fn delete_project(app: tauri::AppHandle, project_id: String) -> Result<(), Strin
         }
     }
     Ok(())
+    }).await
 }
 
 #[tauri::command(rename = "setProjectArtwork", rename_all = "camelCase")]
-fn set_project_artwork(
+async fn set_project_artwork(
     app: tauri::AppHandle,
     project_id: String,
     source_path: String,
 ) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let final_dir = project_storage_dir(&roots.artwork_dir, &project_id)?;
-    let source = PathBuf::from(&source_path);
-    if !source.is_file() {
-        return Err("That artwork file could not be found.".to_string());
-    }
-    if !supported_artwork(&source) {
-        return Err("Artwork must be PNG, JPG, JPEG, or WEBP.".to_string());
-    }
-    let connection = open_database(&roots.db_path)?;
-    let exists: Option<String> = connection
-        .query_row(
-            "SELECT id FROM projects WHERE id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|error| format!("Could not verify project: {error}"))?;
-    if exists.is_none() {
-        return Err("Project no longer exists.".to_string());
-    }
-
-    let artwork_revision = Uuid::new_v4();
-    let batch_dir = roots
-        .staging_dir
-        .join(format!("artwork-{artwork_revision}"));
-    fs::create_dir_all(&batch_dir).map_err(|error| format!("Could not stage artwork: {error}"))?;
-    let staged_source = batch_dir.join(format!("source.{}", extension(&source)));
-    fs::copy(&source, &staged_source)
-        .map_err(|error| format!("Could not copy artwork into staging: {error}"))?;
-    let thumbnail = image::open(&staged_source)
-        .map_err(|_| "OPAL could not decode that artwork image.".to_string())?
-        .thumbnail(1200, 1200);
-    let thumbnail_name = format!("thumb-{artwork_revision}.jpg");
-    let thumbnail_path = batch_dir.join(&thumbnail_name);
-    thumbnail
-        .save_with_format(&thumbnail_path, ImageFormat::Jpeg)
-        .map_err(|error| format!("Could not create artwork thumbnail: {error}"))?;
-
-    let backup_dir = roots.artwork_dir.join(format!(".backup-{project_id}"));
-    if backup_dir.exists() {
-        fs::remove_dir_all(&backup_dir)
-            .map_err(|error| format!("Could not clear artwork backup: {error}"))?;
-    }
-    if final_dir.exists() {
-        fs::rename(&final_dir, &backup_dir)
-            .map_err(|error| format!("Could not stage the existing artwork: {error}"))?;
-    }
-    if let Err(error) = fs::rename(&batch_dir, &final_dir) {
-        if backup_dir.exists() {
-            let _ = fs::rename(&backup_dir, &final_dir);
+    run_library_task("set_project_artwork", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let final_dir = project_storage_dir(&roots.artwork_dir, &project_id)?;
+        let source = PathBuf::from(&source_path);
+        if !source.is_file() {
+            return Err("That artwork file could not be found.".to_string());
         }
-        return Err(format!("Could not commit artwork: {error}"));
-    }
-    let artwork_ref = format!("artwork/{project_id}/{thumbnail_name}");
-    if let Err(error) = connection.execute(
-        "UPDATE projects SET artwork_ref = ?1, updated_at = ?2 WHERE id = ?3",
-        params![artwork_ref, now_ms(), project_id],
-    ) {
-        let _ = fs::remove_dir_all(&final_dir);
-        if backup_dir.exists() {
-            let _ = fs::rename(&backup_dir, &final_dir);
+        if !supported_artwork(&source) {
+            return Err("Artwork must be PNG, JPG, JPEG, or WEBP.".to_string());
         }
-        return Err(format!("Could not save artwork reference: {error}"));
-    }
-    if backup_dir.exists() {
-        let _ = fs::remove_dir_all(&backup_dir);
-    }
-    load_project(&connection, &roots, &project_id)
+        let connection = open_database(&roots.db_path)?;
+        let exists: Option<String> = connection
+            .query_row(
+                "SELECT id FROM projects WHERE id = ?1",
+                params![project_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("Could not verify project: {error}"))?;
+        if exists.is_none() {
+            return Err("Project no longer exists.".to_string());
+        }
+
+        let artwork_revision = Uuid::new_v4();
+        let batch_dir = roots
+            .staging_dir
+            .join(format!("artwork-{artwork_revision}"));
+        fs::create_dir_all(&batch_dir)
+            .map_err(|error| format!("Could not stage artwork: {error}"))?;
+        let staged_source = batch_dir.join(format!("source.{}", extension(&source)));
+        fs::copy(&source, &staged_source)
+            .map_err(|error| format!("Could not copy artwork into staging: {error}"))?;
+        let thumbnail = image::open(&staged_source)
+            .map_err(|_| "OPAL could not decode that artwork image.".to_string())?
+            .thumbnail(1200, 1200);
+        let thumbnail_name = format!("thumb-{artwork_revision}.jpg");
+        let thumbnail_path = batch_dir.join(&thumbnail_name);
+        thumbnail
+            .save_with_format(&thumbnail_path, ImageFormat::Jpeg)
+            .map_err(|error| format!("Could not create artwork thumbnail: {error}"))?;
+
+        let backup_dir = roots.artwork_dir.join(format!(".backup-{project_id}"));
+        if backup_dir.exists() {
+            fs::remove_dir_all(&backup_dir)
+                .map_err(|error| format!("Could not clear artwork backup: {error}"))?;
+        }
+        if final_dir.exists() {
+            fs::rename(&final_dir, &backup_dir)
+                .map_err(|error| format!("Could not stage the existing artwork: {error}"))?;
+        }
+        if let Err(error) = fs::rename(&batch_dir, &final_dir) {
+            if backup_dir.exists() {
+                let _ = fs::rename(&backup_dir, &final_dir);
+            }
+            return Err(format!("Could not commit artwork: {error}"));
+        }
+        let artwork_ref = format!("artwork/{project_id}/{thumbnail_name}");
+        if let Err(error) = connection.execute(
+            "UPDATE projects SET artwork_ref = ?1, updated_at = ?2 WHERE id = ?3",
+            params![artwork_ref, now_ms(), project_id],
+        ) {
+            let _ = fs::remove_dir_all(&final_dir);
+            if backup_dir.exists() {
+                let _ = fs::rename(&backup_dir, &final_dir);
+            }
+            return Err(format!("Could not save artwork reference: {error}"));
+        }
+        if backup_dir.exists() {
+            let _ = fs::remove_dir_all(&backup_dir);
+        }
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "removeProjectArtwork", rename_all = "camelCase")]
-fn remove_project_artwork(app: tauri::AppHandle, project_id: String) -> Result<ProjectDto, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let artwork_dir = project_storage_dir(&roots.artwork_dir, &project_id)?;
-    let connection = open_database(&roots.db_path)?;
-    let changed = connection
-        .execute(
-            "UPDATE projects SET artwork_ref = NULL, updated_at = ?1 WHERE id = ?2",
-            params![now_ms(), project_id],
-        )
-        .map_err(|error| format!("Could not remove artwork reference: {error}"))?;
-    if changed == 0 {
-        return Err("Project no longer exists.".to_string());
-    }
-    if artwork_dir.exists() {
-        if fs::remove_dir_all(&artwork_dir).is_err() {
-            let _ = queue_managed_cleanup(&connection, &format!("artwork/{project_id}"));
+async fn remove_project_artwork(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<ProjectDto, String> {
+    run_library_task("remove_project_artwork", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let artwork_dir = project_storage_dir(&roots.artwork_dir, &project_id)?;
+        let connection = open_database(&roots.db_path)?;
+        let changed = connection
+            .execute(
+                "UPDATE projects SET artwork_ref = NULL, updated_at = ?1 WHERE id = ?2",
+                params![now_ms(), project_id],
+            )
+            .map_err(|error| format!("Could not remove artwork reference: {error}"))?;
+        if changed == 0 {
+            return Err("Project no longer exists.".to_string());
         }
-    }
-    load_project(&connection, &roots, &project_id)
+        if artwork_dir.exists() {
+            if fs::remove_dir_all(&artwork_dir).is_err() {
+                let _ = queue_managed_cleanup(&connection, &format!("artwork/{project_id}"));
+            }
+        }
+        load_project(&connection, &roots, &project_id)
+    })
+    .await
 }
 
 #[tauri::command(rename = "importAudioFiles", rename_all = "camelCase")]
@@ -5018,10 +5022,13 @@ fn storage_info_for(roots: &StorageRoots) -> Result<StorageInfo, String> {
 }
 
 #[tauri::command(rename = "getStorageInfo", rename_all = "camelCase")]
-fn get_storage_info(app: tauri::AppHandle) -> Result<StorageInfo, String> {
-    let _operation = lock_library_operation()?;
-    let roots = storage_roots(&app)?;
-    storage_info_for(&roots)
+async fn get_storage_info(app: tauri::AppHandle) -> Result<StorageInfo, String> {
+    run_library_task("get_storage_info", move || {
+        let _operation = lock_library_operation()?;
+        let roots = storage_roots(&app)?;
+        storage_info_for(&roots)
+    })
+    .await
 }
 
 #[tauri::command(rename = "revealStorageFolder", rename_all = "camelCase")]
@@ -5066,14 +5073,20 @@ async fn get_track_file_info(
 }
 
 #[tauri::command(rename = "revealManagedFile", rename_all = "camelCase")]
-fn reveal_managed_file(app: tauri::AppHandle, managed_file_ref: String) -> Result<(), String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let path = safe_managed_path(&roots, &managed_file_ref)?;
-    if !path.is_file() {
-        return Err("This managed audio file is missing.".to_string());
-    }
-    reveal_in_file_manager(&path)
+async fn reveal_managed_file(
+    app: tauri::AppHandle,
+    managed_file_ref: String,
+) -> Result<(), String> {
+    run_library_task("reveal_managed_file", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let path = safe_managed_path(&roots, &managed_file_ref)?;
+        if !path.is_file() {
+            return Err("This managed audio file is missing.".to_string());
+        }
+        reveal_in_file_manager(&path)
+    })
+    .await
 }
 
 #[tauri::command(rename = "openProviderUrl", rename_all = "camelCase")]
@@ -5107,23 +5120,49 @@ async fn get_audio_waveform(
     managed_file_ref: String,
 ) -> Result<Vec<u8>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        // Preserve the existing one-at-a-time waveform workload without holding
+        // up unrelated library edits for the entire decode.
+        static WAVEFORM_WORKER: Mutex<()> = Mutex::new(());
+        let _worker = WAVEFORM_WORKER.lock()
+            .map_err(|_| "Audio analysis is unavailable.".to_string())?;
+        with_managed_audio_source(
+            || prepare_storage(&app),
+            &managed_file_ref,
+            |source, path| {
+                let result = decode_audio_waveform_source(source, path, 192);
+                if result.is_err() {
+                    record_diagnostic_error("Audio waveform analysis failed");
+                }
+                result
+            },
+        )
+    })
+    .await
+    .map_err(|error| format!("Audio analysis stopped unexpectedly: {error}"))?
+}
+
+fn with_managed_audio_source<T>(
+    prepare: impl FnOnce() -> Result<StorageRoots, String>,
+    managed_file_ref: &str,
+    analyze: impl FnOnce(File, &Path) -> Result<T, String>,
+) -> Result<T, String> {
+    let (source, path) = {
         let _operation = lock_library_operation()?;
-        let roots = prepare_storage(&app)?;
-        let path = safe_managed_path(&roots, &managed_file_ref)?;
+        let roots = prepare()?;
+        let path = safe_managed_path(&roots, managed_file_ref)?;
         if !path.is_file() {
             return Err("This managed audio file is missing.".to_string());
         }
         if !supported_audio(&path) {
             return Err("This file type isn’t supported for audio analysis.".to_string());
         }
-        let result = decode_audio_waveform(&path, 192);
-        if result.is_err() {
-            record_diagnostic_error("Audio waveform analysis failed");
-        }
-        result
-    })
-    .await
-    .map_err(|error| format!("Audio analysis stopped unexpectedly: {error}"))?
+        let source = File::open(&path)
+            .map_err(|error| format!("Could not open audio file: {error}"))?;
+        (source, path)
+    };
+    // Decode the opened asset, never reopen its pathname after unlocking. A
+    // delete/restore may replace the path, but cannot redirect this file handle.
+    analyze(source, &path)
 }
 
 fn create_verified_backup(
@@ -5205,13 +5244,16 @@ fn create_verified_backup_with_failure(
 }
 
 #[tauri::command(rename = "exportBackup", rename_all = "camelCase")]
-fn export_backup(app: tauri::AppHandle, destination: String) -> Result<String, String> {
-    let _operation = lock_library_operation()?;
-    let roots = prepare_storage(&app)?;
-    let destination = PathBuf::from(destination);
-    let destination_root = canonical_backup_destination(&roots, &destination)?;
-    create_verified_backup(&roots, &destination_root)
-        .map(|backup| backup.to_string_lossy().into_owned())
+async fn export_backup(app: tauri::AppHandle, destination: String) -> Result<String, String> {
+    run_library_task("export_backup", move || {
+        let _operation = lock_library_operation()?;
+        let roots = prepare_storage(&app)?;
+        let destination = PathBuf::from(destination);
+        let destination_root = canonical_backup_destination(&roots, &destination)?;
+        create_verified_backup(&roots, &destination_root)
+            .map(|backup| backup.to_string_lossy().into_owned())
+    })
+    .await
 }
 
 fn canonical_backup_destination(
@@ -5502,37 +5544,40 @@ fn restore_verified_backup_with_faults(
 }
 
 #[tauri::command(rename = "restoreBackup", rename_all = "camelCase")]
-fn restore_backup(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, StartupState>,
-    source_path: String,
-) -> Result<StorageInfo, String> {
-    let _operation = lock_library_operation()?;
-    let roots = storage_roots(&app)?;
-    let source = PathBuf::from(source_path);
-    if let Err(error) = restore_verified_backup(&roots, &source, None) {
-        record_diagnostic_error("Library restore failed");
-        log::error!("OPAL library restore failed: {error}");
-        return Err(error);
-    }
-    initialise_storage(&roots)?;
-    if let Ok(mut storage_error) = state.storage_error.lock() {
-        *storage_error = None;
-    }
-    storage_info_for(&roots)
-}
-
-#[tauri::command(rename = "retryStorage", rename_all = "camelCase")]
-fn retry_storage(app: tauri::AppHandle) -> Result<StorageInfo, String> {
-    let _operation = lock_library_operation()?;
-    let roots = storage_roots(&app)?;
-    initialise_storage(&roots)?;
-    if let Some(state) = app.try_state::<StartupState>() {
+async fn restore_backup(app: tauri::AppHandle, source_path: String) -> Result<StorageInfo, String> {
+    run_library_task("restore_backup", move || {
+        let _operation = lock_library_operation()?;
+        let roots = storage_roots(&app)?;
+        let source = PathBuf::from(source_path);
+        if let Err(error) = restore_verified_backup(&roots, &source, None) {
+            record_diagnostic_error("Library restore failed");
+            log::error!("OPAL library restore failed: {error}");
+            return Err(error);
+        }
+        initialise_storage(&roots)?;
+        let state = app.state::<StartupState>();
         if let Ok(mut storage_error) = state.storage_error.lock() {
             *storage_error = None;
         }
-    }
-    storage_info_for(&roots)
+        storage_info_for(&roots)
+    })
+    .await
+}
+
+#[tauri::command(rename = "retryStorage", rename_all = "camelCase")]
+async fn retry_storage(app: tauri::AppHandle) -> Result<StorageInfo, String> {
+    run_library_task("retry_storage", move || {
+        let _operation = lock_library_operation()?;
+        let roots = storage_roots(&app)?;
+        initialise_storage(&roots)?;
+        if let Some(state) = app.try_state::<StartupState>() {
+            if let Ok(mut storage_error) = state.storage_error.lock() {
+                *storage_error = None;
+            }
+        }
+        storage_info_for(&roots)
+    })
+    .await
 }
 
 #[tauri::command(rename = "getImportStatus", rename_all = "camelCase")]
@@ -5541,7 +5586,11 @@ fn get_import_status(state: tauri::State<'_, ImportState>, project_id: String) -
 }
 
 #[tauri::command(rename = "getDiagnostics", rename_all = "camelCase")]
-fn get_diagnostics(app: tauri::AppHandle) -> Diagnostics {
+async fn get_diagnostics(app: tauri::AppHandle) -> Result<Diagnostics, String> {
+    run_library_task("Diagnostics", move || Ok(collect_diagnostics(app))).await
+}
+
+fn collect_diagnostics(app: tauri::AppHandle) -> Diagnostics {
     let mut diagnostics = Diagnostics {
         app_version: APP_VERSION.to_string(),
         build_commit: BUILD_COMMIT.to_string(),
@@ -5603,20 +5652,24 @@ fn get_diagnostics(app: tauri::AppHandle) -> Diagnostics {
 }
 
 #[tauri::command(rename = "exportDiagnostics", rename_all = "camelCase")]
-fn export_diagnostics(app: tauri::AppHandle, destination: String) -> Result<String, String> {
-    let destination = PathBuf::from(destination);
-    if !destination.is_absolute() {
-        return Err("Choose an absolute destination for the diagnostics file.".to_string());
-    }
-    let contents = serde_json::to_vec_pretty(&get_diagnostics(app))
-        .map_err(|_| "OPAL could not prepare the diagnostics file.".to_string())?;
-    fs::write(&destination, contents)
-        .map_err(|_| "OPAL could not save the diagnostics file at that location.".to_string())?;
-    Ok(destination
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("OPAL-Diagnostics.json")
-        .to_string())
+async fn export_diagnostics(app: tauri::AppHandle, destination: String) -> Result<String, String> {
+    run_library_task("export_diagnostics", move || {
+        let destination = PathBuf::from(destination);
+        if !destination.is_absolute() {
+            return Err("Choose an absolute destination for the diagnostics file.".to_string());
+        }
+        let contents = serde_json::to_vec_pretty(&collect_diagnostics(app))
+            .map_err(|_| "OPAL could not prepare the diagnostics file.".to_string())?;
+        fs::write(&destination, contents).map_err(|_| {
+            "OPAL could not save the diagnostics file at that location.".to_string()
+        })?;
+        Ok(destination
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("OPAL-Diagnostics.json")
+            .to_string())
+    })
+    .await
 }
 
 fn configure_window(window: &tauri::WebviewWindow) {
@@ -5725,6 +5778,7 @@ pub fn run() {
             appearance::remove_appearance_background,
             appearance::reconcile_appearance_backgrounds,
             list_projects,
+            get_project,
             apple_music_status,
             apple_music_request_authorization,
             apple_music_resolve_song,
@@ -5791,6 +5845,9 @@ pub fn run() {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    include!("optimization_tests.rs");
+    include!("native_worker_tests.rs");
 
     fn test_roots(root: &Path) -> StorageRoots {
         StorageRoots {

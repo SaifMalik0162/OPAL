@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { WHATS_NEW_RELEASE } from "../src/release-info.js";
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const packageLock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
@@ -15,6 +16,7 @@ const versions = {
   "Cargo.toml": cargoVersion,
   "Cargo.lock": lockedCargoVersion,
   "Tauri bundle": tauriConfig.version,
+  "What's New card": WHATS_NEW_RELEASE.version,
 };
 const mismatches = Object.entries(versions).filter(([, version]) => version !== packageJson.version);
 

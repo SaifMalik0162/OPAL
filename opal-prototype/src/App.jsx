@@ -1,3 +1,5 @@
+import { groupTracks, currentVersions, playbackTracks } from "./project-tracks.js";
+import { createProjectRequestGuard, createProjectRefreshQueue, mergeProjectSnapshot } from "./project-refresh.js";
 import { ReviewEntry } from "./alpha-six/ReviewJourney.jsx";
 import { momentSections } from "./alpha-six/moments-panel.js";
 import { MetadataEditor } from "./MetadataEditor.jsx";
@@ -22,6 +24,7 @@ import { Onboarding } from "./Onboarding.jsx";
 import { CinematicWelcome } from "./CinematicWelcome.jsx";
 import { useWelcomeArrival } from "./useWelcomeArrival.js";
 import { WhatsNew, WHATS_NEW_RELEASE } from "./WhatsNew.jsx";
+import { releaseNotesStorageKey, shouldShowReleaseNotes } from "./release-onboarding.js";
 import { NoticeBanner } from "./NoticeBanner.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { CarouselTrackPreview } from "./CarouselTrackPreview.jsx";
@@ -116,7 +119,7 @@ const PLAYBACK_STORAGE_KEY = "opal-playback-v1";
 const SORT_STORAGE_KEY = "opal-sort-v1";
 const WELCOME_STORAGE_KEY = "opal-welcome-v1";
 const APP_VERSION = packageMetadata.version;
-const WHATS_NEW_STORAGE_KEY = `opal-whats-new:${WHATS_NEW_RELEASE.version}`;
+const WHATS_NEW_STORAGE_KEY = releaseNotesStorageKey(WHATS_NEW_RELEASE.version);
 const IS_DEVELOPMENT_BUILD = import.meta.env.DEV || import.meta.env.VITE_OPAL_DEVELOPMENT === "1";
 const CAPSULES_ENABLED = false;
 const SEQUENCE_ROOM_ENABLED = false;
@@ -242,39 +245,6 @@ function momentStateLabel(state) {
   return MOMENT_STATE_LABELS[state] ?? "Question";
 }
 
-function groupTracks(project) {
-  const groups = new Map();
-  (project?.tracks ?? []).forEach((track) => {
-    const groupId = track.groupId ?? track.id;
-    const group = groups.get(groupId) ?? {
-      id: groupId,
-      title: track.title,
-      position: track.position ?? 0,
-      fileCreatedAt: null,
-      fileModifiedAt: null,
-      versions: [],
-    };
-    if (track.fileCreatedAt != null) {
-      group.fileCreatedAt = Math.min(group.fileCreatedAt ?? Infinity, track.fileCreatedAt);
-    }
-    if (track.fileModifiedAt != null) {
-      group.fileModifiedAt = Math.max(group.fileModifiedAt ?? -Infinity, track.fileModifiedAt);
-    }
-    group.versions.push(track);
-    groups.set(groupId, group);
-  });
-  return Array.from(groups.values())
-    .sort((left, right) => left.position - right.position)
-    .map((group) => {
-      const versions = [...group.versions].sort((left, right) => (left.versionPosition ?? 0) - (right.versionPosition ?? 0));
-      return { ...group, versions, current: versions.find((version) => version.isCurrent) ?? versions[0] ?? null };
-    });
-}
-
-function currentVersions(project) {
-  return groupTracks(project).map((group) => group.current).filter(Boolean);
-}
-
 function trackGroupId(track) {
   return track?.groupId ?? track?.id ?? "";
 }
@@ -303,17 +273,6 @@ function sequenceTransition(project, fromTrack, toTrack) {
 function formatGap(gapMs) {
   const seconds = Math.round(Math.max(0, Number(gapMs) || 0) / 1000);
   return seconds ? `+${seconds}s` : "Cut";
-}
-
-function playbackTracks(project, preferredTrackId = "") {
-  const tracks = currentVersions(project).filter((track) => !isSpotifyLinkTrack(track));
-  const preferredTrack = project?.tracks.find((track) => track.id === preferredTrackId);
-  if (!preferredTrack) return tracks;
-  const groupId = preferredTrack.groupId ?? preferredTrack.id;
-  const currentIndex = tracks.findIndex((track) => (track.groupId ?? track.id) === groupId);
-  if (currentIndex >= 0) tracks[currentIndex] = preferredTrack;
-  else tracks.push(preferredTrack);
-  return tracks;
 }
 
 function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAssets = true }) {
@@ -356,6 +315,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const coverTransitionRef = useRef(null);
   const stageRef = useRef(null);
   const [projects, setProjects] = useState([]);
+  const projectRequests = useRef(null);
+  if (!projectRequests.current) projectRequests.current = createProjectRequestGuard();
+  const projectRefreshQueue = useRef(null);
   const profileStats = useMemo(() => {
     const tracks = projects.flatMap(currentVersions);
     return { projects: projects.length, tracks: tracks.length, durationMs: tracks.reduce((sum, track) => sum + (Number(track.durationMs) > 0 ? Number(track.durationMs) : 0), 0) };
@@ -382,13 +344,9 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   const welcomeArrival=useWelcomeArrival(showWelcome || showWhatsNew);
 
   useEffect(() => {
-    if (IS_DEVELOPMENT_BUILD || !isTauri() || APP_VERSION !== WHATS_NEW_RELEASE.version || loading || recoveryMode || compatibilityMode || showWelcome) return;
-    try {
-      if (localStorage.getItem(WHATS_NEW_STORAGE_KEY) === "seen") return;
-    } catch {
-      // Still show the release note if browser storage is unavailable.
-    }
-    setWhatsNewOpen(true);
+    if (shouldShowReleaseNotes({ development: IS_DEVELOPMENT_BUILD, native: isTauri(), appVersion: APP_VERSION,
+      releaseVersion: WHATS_NEW_RELEASE.version, loading, recoveryMode, compatibilityMode, welcomeVisible: showWelcome,
+      readSeen: () => localStorage.getItem(WHATS_NEW_STORAGE_KEY) })) setWhatsNewOpen(true);
   }, [loading, recoveryMode, compatibilityMode, showWelcome]);
 
   const [selectedId, setSelectedId] = useState("");
@@ -596,9 +554,10 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     : activePlaybackTrack;
   const listenSurfaceActive = listenUiState.listen.transition !== "closed";
   const displayProject = playingProject ?? selectedProject;
-  const displayTrack = playingTrack ?? playbackTracks(selectedProject)[0] ?? null;
+  const selectedPlaybackTracks = useMemo(() => playbackTracks(selectedProject), [selectedProject]);
+  const displayTrack = playingTrack ?? selectedPlaybackTracks[0] ?? null;
   momentShortcutRef.current = { project: displayProject, track: displayTrack, timeMs: elapsedMs, durationMs: durationMs || displayTrack?.durationMs || 0 };
-  const displayTrackQueue = displayProject ? playbackTracks(displayProject) : [];
+  const displayTrackQueue = useMemo(() => playbackTracks(displayProject), [displayProject]);
   const displayTrackIndex = displayTrackQueue.findIndex((track) => track.id === displayTrack?.id);
   const displayQueueIndex = displayProject && playbackRef.current.projectId === displayProject.id ? playbackRef.current.index : displayTrackIndex;
   const sortedProjects = useMemo(() => {
@@ -652,13 +611,25 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }, [playingProjectId, playingTrackId, projects]);
 
   async function reloadProjects(preferredId = selectedId) {
+    const request = projectRequests.current.invalidateAll();
     if (!isTauri()) {
       setProjects([]);
       setLoading(false);
       return [];
     }
+    let ownsResult = false;
     try {
-      const nextProjects = (await invoke("listProjects")).map(hydrateProject);
+      let nextProjects;
+      for (;;) {
+        const revision = projectRequests.current.getRevision();
+        nextProjects = (await invoke("listProjects")).map(hydrateProject);
+        if (!projectRequests.current.isLibraryCurrent(request)) return [];
+        // Do not let a slower full-library response undo a newer local edit.
+        if (revision !== projectRequests.current.getRevision()) continue;
+        ownsResult = true;
+        projectRequests.current.invalidateAll();
+        break;
+      }
       setProjects(nextProjects);
       playbackRef.current = reconcilePlayingQueue(playbackRef.current, nextProjects.find((project) => project.id === playbackRef.current.projectId));
       setRecoveryMode(false);
@@ -669,13 +640,16 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       setError("");
       return nextProjects;
     } catch (loadError) {
+      if (!ownsResult && !projectRequests.current.isLibraryCurrent(request)) return [];
+      ownsResult = true;
+      projectRequests.current.invalidateAll();
       setProjects([]);
       setError(isCompatibilityError(loadError) ? "" : String(loadError));
       setRecoveryMode(isRecoveryError(loadError));
       setCompatibilityMode(isCompatibilityError(loadError));
       return [];
     } finally {
-      setLoading(false);
+      if (ownsResult || projectRequests.current.isLibraryCurrent(request)) setLoading(false);
     }
   }
 
@@ -918,6 +892,8 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
   }, [activeView, libraryLayout, selectedId]);
 
   function applySavedNote(note) {
+    const projectId = note.projectId ?? projects.find(project => project.tracks.some(track => track.id === note.trackId))?.id;
+    if (projectId) projectRequests.current.invalidate(projectId);
     setProjects((current) => current.map((project) => {
       if (note.projectId && project.id === note.projectId) return { ...project, projectNote: note };
       if (note.trackId) return { ...project, tracks: project.tracks.map((track) => track.id === note.trackId ? { ...track, note } : track) };
@@ -1271,10 +1247,46 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     playbackRef.current = reconcilePlayingQueue(playbackRef.current, nextProject);
   }
 
-  function applyProjectUpdate(projectData) {
+  function applyProjectUpdate(projectData, options) {
     const updated = hydrateProject(projectData);
-    setProjects((current) => current.map((project) => project.id === updated.id ? updated : project));
+    projectRequests.current.invalidate(updated.id);
+    setProjects((current) => mergeProjectSnapshot(current, updated, options));
     updatePlayingQueue(updated);
+    return updated;
+  }
+
+  async function refreshProject(projectId) {
+    if (!projectId || !isTauri()) return null;
+    if (!projectRefreshQueue.current) {
+      projectRefreshQueue.current = createProjectRefreshQueue({
+        guard: projectRequests.current,
+        read: id => invoke("getProject", { projectId: id }),
+        apply(data) {
+          const updated = applyProjectUpdate(data, { sort: true });
+          setSelectedId(updated.id);
+          setRecoveryMode(false);
+          setCompatibilityMode(false);
+          setError("");
+          return updated;
+        },
+        async fallback(id) {
+          // Keep existing recovery/compatibility and missing-project fallback.
+          const refreshed = await reloadProjects(id);
+          return refreshed.find(project => project.id === id) ?? null;
+        },
+      });
+    }
+    return projectRefreshQueue.current(projectId);
+  }
+
+  async function mutateProject(command, args) {
+    const request = projectRequests.current.begin(args.projectId);
+    const data = await invoke(command, args);
+    // Another edit/read may have completed while this response was in flight.
+    // Re-read the committed state instead of applying an older mutation result.
+    if (!projectRequests.current.isCurrent(request)) return refreshProject(args.projectId);
+    const updated = applyProjectUpdate(data, { sort: true });
+    setSelectedId(updated.id);
     return updated;
   }
 
@@ -1523,7 +1535,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
         password: capsulePasswordRef.current || null,
       }));
       setCapsule(updated);
-      await reloadProjects(nextCapsule.projectId);
+      await refreshProject(nextCapsule.projectId);
       setCapsuleResponseOpen(false);
       setNotice("Response returned to the OPAL decision trail.");
       setError("");
@@ -1749,7 +1761,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     if (!(await flushNoteSave())) throw new Error("Save your notes before creating a project.");
     try {
       const created = hydrateProject(await invoke("createProject", { title, description, artist }));
-      await reloadProjects(created.id);
+      applyProjectUpdate(created, { insert: true, sort: true });
       setSelectedId(created.id);
       setNoteTargetId(null);
       setProjectSection("tracks");
@@ -1767,8 +1779,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       return;
     }
     try {
-      await invoke("updateProject", { projectId: selectedProject.id, title, description, artist });
-      await reloadProjects(selectedProject.id);
+      await mutateProject("updateProject", { projectId: selectedProject.id, title, description, artist });
       setEditOpen(false);
       setError("");
     } catch (updateError) {
@@ -1783,10 +1794,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       return;
     }
     try {
-      await invoke("updateTrackTitle", { projectId: selectedProject.id, trackId, title, artist: artist ?? null });
-      const refreshed = await reloadProjects(selectedProject.id);
-      const nextProject = refreshed.find((project) => project.id === selectedProject.id);
-      if (nextProject) updatePlayingQueue(nextProject);
+      await mutateProject("updateTrackTitle", { projectId: selectedProject.id, trackId, title, artist: artist ?? null });
       setError("");
     } catch (renameError) {
       setError(String(renameError));
@@ -1801,6 +1809,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     }
     try {
       const updated = hydrateProject(await invoke("reorderTrackGroups", { projectId: selectedProject.id, groupIds }));
+      projectRequests.current.invalidate(updated.id);
       setProjects((current) => current.map((project) => project.id === updated.id ? updated : project));
       updatePlayingQueue(updated);
       setError("");
@@ -1820,6 +1829,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     versionPromotionRef.current = true;
     try {
       const updated = hydrateProject(await invoke("promoteTrackVersion", { projectId, trackId: track.id }));
+      projectRequests.current.invalidate(updated.id);
       setProjects((current) => current.map((project) => project.id === updated.id ? updated : project));
       updatePlayingQueue(updated);
       setError("");
@@ -1860,6 +1870,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
         try {
           if (wasPlaying) stopPlayback();
           const updated = hydrateProject(await invoke("deleteTrackVersion", { projectId: project.id, trackId: version.id }));
+          projectRequests.current.invalidate(updated.id);
           setProjects((current) => current.map((item) => item.id === updated.id ? updated : item));
           if (!wasPlaying) updatePlayingQueue(updated);
           setTrackInfo((current) => {
@@ -1902,6 +1913,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
         for (const id of affected) noteContextManagerRef.current.remove(`${project.id}:${id}`);
         setNoteTargetId(current => affected.has(current) ? null : current);
         setFocusedTrackId(current => affected.has(current) ? "" : current);
+        for (const updated of changed) projectRequests.current.invalidate(updated.id);
         setProjects(current => current.map(item => changed.find(next => next.id === item.id) ?? item));
         if (!movesPlayback) updatePlayingQueue(changed[0]);
         setNotice(destinationId ? `Moved ${ids.length} track${ids.length === 1 ? "" : "s"} to ${projects.find(item => item.id === destinationId)?.title}.` : `Removed ${ids.length} track${ids.length === 1 ? "" : "s"}.`);
@@ -1990,6 +2002,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     if (!(await flushNoteSave())) return false;
     try {
       if (playingProjectId === project.id) stopPlayback();
+      projectRequests.current.invalidate(project.id);
       await invoke("deleteProject", { projectId: project.id });
       noteContextManagerRef.current.removePrefix(`${project.id}:`);
       setSelectedId("");
@@ -2008,8 +2021,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     const choice = await open({ multiple: false, directory: false, filters: ARTWORK_FILTERS });
     if (typeof choice !== "string") return;
     try {
-      await invoke("setProjectArtwork", { projectId: selectedProject.id, sourcePath: choice });
-      await reloadProjects(selectedProject.id);
+      await mutateProject("setProjectArtwork", { projectId: selectedProject.id, sourcePath: choice });
       setError("");
     } catch (artworkError) {
       setError(String(artworkError));
@@ -2028,8 +2040,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       destructive: true,
       onConfirm: async () => {
         try {
-          await invoke("removeProjectArtwork", { projectId: selectedProject.id });
-          await reloadProjects(selectedProject.id);
+          await mutateProject("removeProjectArtwork", { projectId: selectedProject.id });
           setError("");
         } catch (artworkError) {
           setError(String(artworkError));
@@ -2221,7 +2232,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       const confirmed = window.confirm(`Import ${preview.newMoments} new ${preview.newMoments === 1 ? "review moment" : "review moments"} into “${preview.projectTitle}”?${preview.alreadyReceived ? `\n\n${preview.alreadyReceived} previously imported moments will be skipped.` : ""}`);
       if (!confirmed) return;
       const imported = await invoke("importMobileReview", { sourcePath });
-      await reloadProjects(imported.projectId);
+      await refreshProject(imported.projectId);
       setNotice(`Imported ${imported.newMoments} phone review ${imported.newMoments === 1 ? "moment" : "moments"} into “${imported.projectTitle}”.`);
       setError("");
     } catch (importError) {
@@ -2392,11 +2403,11 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     setImportProgress({ projectId, current: 0, total: paths.length, fileName: "", status: "processing", message: "", results: [] });
     try {
       const summary = await invoke("importAudioFiles", { projectId, paths, allowDuplicates, trackGroupId: groupId || null });
-      const refreshedProjects = await reloadProjects(projectId);
+      const updatedProject = await refreshProject(projectId);
       const importedIds = new Set(summary.results.map((result) => result.track?.id).filter(Boolean));
-      const importedTracks = refreshedProjects.find((project) => project.id === projectId)?.tracks.filter((track) => importedIds.has(track.id)) ?? [];
+      const importedTracks = updatedProject?.tracks.filter((track) => importedIds.has(track.id)) ?? [];
       if (groupId && importedTracks.length) {
-        const updated = refreshedProjects.find(p => p.id === projectId);
+        const updated = updatedProject;
         setTrackInfo(current => current?.project.id === projectId ? {...current, project: updated} : current);
       }
       if (summary.duplicatePaths?.length || summary.results.some((result) => result.status === "failed" || result.status === "unsupported")) {
@@ -2730,7 +2741,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
       <div className="library-drop-status" role="status">
         {dropProject && <span><Plus size={14} aria-hidden="true" />Add to {dropProject.title}</span>}
       </div>
-    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView reviewOpenOnly={reviewOpenOnly} returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTogglePlayback={togglePlayback} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} reviewPanel={alphaWorkspace?.mode === "review" && alphaWorkspace.projectId === selectedProject.id ? <AlphaWorkspace inline {...alphaWorkspace} project={selectedProject} projects={projects} onClose={options => {if(options?.remaining){setReviewOpenOnly(true);const t=currentVersions(selectedProject).find(t=>t.moments?.some(m=>!m.isResolved));if(t)setNoteTargetId(t.id);}setAlphaWorkspace(null);}} onReload={id => reloadProjects(id)} onPromote={t => promoteVersion(t, selectedProject.id)}/> : null} onOpenReview={() => openAlpha("review", selectedProject)} onCloseReview={() => setAlphaWorkspace(null)} onAddReviewMoment={chosen => { const t=chosen || currentVersions(selectedProject).find(t=>t.source?.kind==="local"); if(t) void openAlpha("edit",selectedProject,t,null,{startMs:0}); }} onCompareMoment={(a,b,m) => openAlpha("compare", selectedProject, a, b, m)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
+    {compatibilityMode ? <CompatibilityView onRevealFolder={revealStorageFolder} /> : recoveryMode ? <RecoveryView onRevealFolder={revealStorageFolder} onRestore={restoreLibraryBackup} onRetry={retryStorage} /> : activeView === "project" && selectedProject ? <ProjectView reviewOpenOnly={reviewOpenOnly} returnLayout={libraryLayout} key={selectedProject.id} project={selectedProject} sortPreference={projectSortPreference} onSortPreferenceChange={updateProjectSort} onSortModeChange={changeProjectSortMode} capsules={capsuleSummaries} capsulesLoading={capsuleShelfLoading} onOpenCapsule={requestOpenCapsule} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} isPlaying={playbackState === "playing"} focusedTrackId={focusedTrackId} selectedMomentId={selectedMomentId} section={projectSection} onSectionChange={changeProjectSection} noteTargetId={noteTargetId} noteText={noteText} noteStatus={noteStatus} nativeAvailable={isTauri()} onBack={() => returnToLibrary()} onTrackInfo={(track) => setTrackInfo({ project: selectedProject, track })} onTogglePlayback={togglePlayback} onTrackSelect={(track) => playLibraryTrack(selectedProject, track)} onMomentSelect={selectMoment} onMomentJump={jumpToMoment} onMomentUpdate={updateMoment} onMomentDelete={removeMoment} onJumpUnresolved={jumpUnresolved} onPlay={() => playbackTracks(selectedProject)[0] && startPlayback(selectedProject, playbackTracks(selectedProject)[0], 0)} reviewPanel={alphaWorkspace?.mode === "review" && alphaWorkspace.projectId === selectedProject.id ? <AlphaWorkspace inline {...alphaWorkspace} project={selectedProject} projects={projects} onClose={options => {if(options?.remaining){setReviewOpenOnly(true);const t=currentVersions(selectedProject).find(t=>t.moments?.some(m=>!m.isResolved));if(t)setNoteTargetId(t.id);}setAlphaWorkspace(null);}} onReload={id => refreshProject(id)} onPromote={t => promoteVersion(t, selectedProject.id)}/> : null} onOpenReview={() => openAlpha("review", selectedProject)} onCloseReview={() => setAlphaWorkspace(null)} onAddReviewMoment={chosen => { const t=chosen || currentVersions(selectedProject).find(t=>t.source?.kind==="local"); if(t) void openAlpha("edit",selectedProject,t,null,{startMs:0}); }} onCompareMoment={(a,b,m) => openAlpha("compare", selectedProject, a, b, m)} onOpenSequence={() => openSequenceRoom(selectedProject)} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} onExportPackage={() => exportProjectToPhone(selectedProject.id)} onImportReview={() => importPhoneReview(selectedProject.id)} onNoteChange={handleNoteChange} onFlushNotes={flushNoteSave} onNoteTargetChange={changeNoteTarget} onImport={() => pickAudioFiles(selectedProject.id)} onAddVersion={(group) => pickAudioFiles(selectedProject.id, group.id)} onEditProject={() => setEditOpen(true)} onEditArtwork={pickArtwork} onRemoveArtwork={removeArtwork} onRemoveProject={() => removeProject(selectedProject)} onRenameTrack={renameTrack} onReorderGroups={reorderTrackGroups} onRemoveTrack={(group) => removeTrack(selectedProject, group)} projects={projects} onChangeSelectedTracks={changeSelectedTracks} /> : activeView === "sequence" && selectedProject ? <SequenceRoom project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveSequenceRoom} onPlayTrack={playSequenceTrack} onAuditionTransition={auditionTransition} onReorderGroups={reorderTrackGroups} onUpdateTransition={updateTransition} onPlay={() => toggleSequencePlayback(selectedProject)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCreateCapsule={() => openCapsuleBuilder(selectedProject)} /> : activeView === "capsule" && selectedProject && capsule ? <CapsuleView capsule={capsule} project={selectedProject} playingTrackId={playingProjectId === selectedProject.id ? playingTrackId : ""} playbackState={playbackState} elapsedMs={elapsedMs} durationMs={durationMs || displayTrack?.durationMs || 0} onBack={leaveCapsuleView} onPlayTrack={playCapsuleTrack} onPlay={() => toggleCapsulePlayback(capsule)} onPrevious={playPrevious} onNext={playNext} onProgressChange={seekPlayback} onCopyReference={() => copyCapsuleReference(capsule)} onOpenResponse={() => setCapsuleResponseOpen(true)} onAddResponse={addCapsuleResponse} /> : <LibraryView carouselSurface={listenUiState.carouselSurface} onCarouselSurfaceChange={changeCarouselSurface} listenState={listenUiState.listen} noteManager={noteContextManagerRef.current} preferredNoteTargetId={noteTargetId ?? "project"} nativeAvailable={isTauri()} onFlushNotes={flushNoteSave} layout={libraryLayout} dropTargetKey={dropProject ? libraryDropTarget.key : undefined} loading={loading} projects={filteredProjects} selectedId={visibleSelection} query={query} trackMatches={trackMatches} onOpenProject={openProject} onPlayTrack={playLibraryTrack} onAddTracks={pickAudioFiles} playingProjectId={playingProjectId} playingTrackId={playingTrackId} playbackState={playbackState} progress={progressValue} onCreateProject={() => setCreateOpen(true)} onClearSearch={() => setQuery("")} onStep={stepLibrarySelection} onProjectSelect={setSelectedId} />}</main>
     {activeView !== "sequence" && activeView !== "capsule" && displayProject && displayTrack && <Player
       project={displayProject}
       track={displayTrack}
@@ -2890,7 +2901,7 @@ function App({ initialAppearance = DEFAULT_APPEARANCE, canReconcileAppearanceAss
     {alphaWorkspace && alphaWorkspace.mode !== "review" && (() => {
       const project = projects.find(p => p.id === alphaWorkspace.projectId);
       return project ? <AlphaWorkspace {...alphaWorkspace} project={project} projects={projects}
-        onClose={() => setAlphaWorkspace(null)} onReload={id => reloadProjects(id)}
+        onClose={() => setAlphaWorkspace(null)} onReload={id => refreshProject(id)}
         onPromote={async track => {
           const updated = await promoteVersion(track, project.id);
           if (!updated) throw new Error("Could not make this version current.");
@@ -4325,6 +4336,8 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
 
   const group = groupTracks(project).find((item) => item.versions.some((version) => version.id === track.id));
   const versions = [...(group?.versions ?? [track])].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  const compareCandidate = localCompareCandidate(track, versions);
+  const artist = track.artist?.trim() || project.artist?.trim() || "";
   const importing = importBusy;
   const versionsScrollRef = useRef(null);
   useEffect(() => {
@@ -4417,8 +4430,9 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       <button type="button" onClick={onClose} aria-label="Back to project"><CaretLeft size={22} /></button>
       <button type="button" onClick={onClose} aria-label="Close track workspace"><X size={22} /></button>
     </div>
-    <header className="track-details-summary">
+    <header className={`track-details-summary${artist ? " has-artist" : ""}`}>
       <h2 id="track-info-title">{track.title}</h2>
+      {artist && <p className="track-artist-credit">{artist}</p>}
       <div className="track-musical-tags" ref={metadataRef}>
         <div className="track-tag-control"><span>Key</span><button className="track-tag-trigger" type="button" aria-label={tags.key ? `Choose musical key, ${tags.key}` : "Choose musical key"} aria-haspopup="dialog" aria-expanded={metadataPopover === "key"} onClick={(event) => toggleMetadata(event, "key")}>{tags.key || "Set key"}</button></div>
         <div className="track-tag-control"><span>BPM</span><button className="track-tag-trigger" type="button" aria-label={tags.bpm ? `Set tempo, ${tags.bpm} BPM` : "Set tempo"} aria-haspopup="dialog" aria-expanded={metadataPopover === "bpm"} onClick={(event) => toggleMetadata(event, "bpm")}>{tags.bpm || "Set BPM"}</button></div>
@@ -4446,7 +4460,6 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
           <button type="button" aria-label="Increase BPM" disabled={Number(tags.bpm || 120) >= 999} onClick={() => adjustTempo(1)}><Plus size={18} /></button>
         </div>}
       </div>
-      {(track.artist || project.artist) && <p className="track-artist-credit">{track.artist || project.artist}</p>}
       <p className="track-audio-summary">{technicalFacts.map((value, index) => <span key={index}>{value}</span>)}</p>
     </header>
     <div className="track-details-playback">
@@ -4469,9 +4482,9 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
         <div className="track-version-transfer-bar" style={{ width: `${importProgress.totalBytes ? Math.min(100, importProgress.bytesCopied / importProgress.totalBytes * 100) : 0}%` }} />
       </div>}
     </section>
-    <footer className="track-details-actions">
-      {localCompareCandidate(track, versions) ? <button className="button button-ghost track-details-compare" type="button" onClick={() => onCompare(track, localCompareCandidate(track, versions))}><ArrowsDownUp size={16}/> Compare</button> : <span className="track-details-footer-spacer"/>}
+    <footer className={`track-details-actions${compareCandidate ? "" : " track-details-actions-pair"}`}>
       {(notice || importProgress?.status === "error") && <p className="track-info-notice" role="status">{notice || importProgress.message}</p>}
+      {compareCandidate && <button className="button button-ghost track-details-compare" type="button" onClick={() => onCompare(track, compareCandidate)}><ArrowsDownUp size={16}/> Compare</button>}
       {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleMusicIcon size={17} /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
       <button className="button button-primary track-details-done" type="button" onClick={onClose}><Check size={16}/>Done</button>
     </footer>

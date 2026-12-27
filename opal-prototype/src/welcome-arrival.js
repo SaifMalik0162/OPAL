@@ -8,7 +8,9 @@ export function createWelcomeArrival({setPhase,requestFrame,cancelFrame,setTimer
       if(open){seen=true;setPhase('waiting');return;}
       if(!seen)return;
       seen=false;
-      if(reducedMotion()){setPhase('idle');return;}
+      // Never leave the library hidden while waiting for animation frames.
+      setPhase('idle');
+      if(reducedMotion())return;
       first=requestFrame(()=>{first=null;second=requestFrame(()=>{second=null;setPhase('arriving');timer=setTimer(()=>{timer=null;setPhase('idle');},1200);});});
     },
     dispose:cancel,

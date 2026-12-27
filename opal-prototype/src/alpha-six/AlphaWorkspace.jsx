@@ -3,8 +3,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ArrowCounterClockwise, CrosshairSimple, ArrowsLeftRight, Check, Headphones, Pause, Play, Repeat, Waveform, X } from "@phosphor-icons/react";
 import { DialogFrame } from "../DialogFrame.jsx";
-import { useWaveform } from "../player/useWaveform.js";
-import { WaveformLayer } from "../player/WaveformLayer.jsx";
+import { CompareTime, CompareWave, Wave } from "./CompareTimeline.jsx";
+import { createComparePosition, installCompareKeys } from "./compare-position.js";
 import { clamp, gains, overlap, summary, time, formatTimecode, parseTimecode } from "./logic.js";
 import "./alpha-six.css";
 import {ReviewJourney as Review} from "./ReviewJourney.jsx";
@@ -32,15 +32,6 @@ export function VersionNoteEditor({projectId, trackId, onSaved}) {
     {value!==saved && <button type="button" disabled={busy} onClick={saveNote}>{busy ? "Saving…" : "Save change note"}</button>}
     {error && <small role="alert">{error}</small>}</div>;
 }
-function Wave({ track, position, duration, start, end, onSeek }) {
-  const { bars, status } = useWaveform(track, !!track);
-  return <div className="a6-wave">
-    {status === "ready" && <><WaveformLayer bars={bars}/><WaveformLayer bars={bars} active/></>}
-    {end > start && <span className="a6-range" style={{ left: (start / duration * 100) + "%", width: ((end - start) / duration * 100) + "%" }}/>}
-    <span className="a6-head" style={{ left: (position / Math.max(1, duration) * 100) + "%" }}/>
-    <input type="range" aria-label="Playback position" min="0" max={Math.max(1, duration)} value={clamp(position, 0, Math.max(1, duration))} onChange={e => onSeek(+e.target.value)}/>
-  </div>;
-}
 function TimecodeField({label,value,onChange,onError}) {
   const [draft,setDraft] = useState(formatTimecode(value));
   useEffect(()=>setDraft(formatTimecode(value)),[value]);
@@ -59,11 +50,14 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
   const [offset, setOffset] = useState(0), [start, setStart] = useState(null), [end, setEnd] = useState(null);
   const [loop, setLoop] = useState(false), [match, setMatch] = useState(false), [timing, setTiming] = useState(false);
   const [passageOpen,setPassageOpen] = useState(false);
-  const [side, setSide] = useState(0), [position, setPosition] = useState(passage?.startMs || 0);
+  const [side, setSide] = useState(0);
+  const position = useRef(null);
+  if (!position.current) position.current = createComparePosition(passage?.startMs || 0);
+  const setPosition = value => position.current.set(value);
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false);
   const [error, setError] = useState(""), [analysis, setAnalysis] = useState(null), [notes, setNotes] = useState(["", ""]);
   const [analyzing, setAnalyzing] = useState(false), [loaded, setLoaded] = useState("");
-  const chain = useRef(null), generation = useRef(0), pos = useRef(position), timer = useRef(null);
+  const chain = useRef(null), generation = useRef(0), pos = useRef(passage?.startMs || 0), timer = useRef(null);
   const [buffered,setBuffered] = useState(false);
   const state = useRef({side, playing, offset, loop, start, end}); state.current = {side, playing, offset, loop, start, end};
   const bounds = overlap(a?.durationMs || 0, b?.durationMs || 0, offset);
@@ -173,17 +167,9 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
     if (playing) halt();
     else void playSide(side, pos.current >= bounds.end ? bounds.start : pos.current, true);
   }
-  useEffect(() => {
-    function keys(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,textarea,select,[contenteditable]")) return;
-      if (e.key === " " && e.target.closest("button")) return;
-      if (e.key.toLowerCase() === "a") {e.preventDefault(); selectSide(0);}
-      if (e.key.toLowerCase() === "b") {e.preventDefault(); selectSide(1);}
-      if (e.key === " ") {e.preventDefault(); toggle();}
-      if (e.key.toLowerCase() === "l" && start != null && end > start) {e.preventDefault(); setLoop(v => !v);}
-    }
-    document.addEventListener("keydown", keys); return () => document.removeEventListener("keydown", keys);
-  });
+  const keyHandlers = useRef(null);
+  keyHandlers.current = { selectSide, toggle, start, end, setLoop };
+  useEffect(() => installCompareKeys(document, () => keyHandlers.current), []);
   function changeOffset(value) {
     halt(); const n = Math.round(Number(value) || 0); setOffset(n); setStart(null); setEnd(null); setLoop(false);
     const r = overlap(a.durationMs, b.durationMs, n);
@@ -211,10 +197,10 @@ function Compare({ project, initialA, initialB, passage, onPromote, onBack, onMo
 
     </div>)}</div>
     <section className="a6-surface">
-      <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
+      <div className="a6-transport"><div className="a6-segment">{[0,1].map(i => <button key={i} aria-pressed={side === i} aria-keyshortcuts={i ? "ArrowRight B" : "ArrowLeft A"} title={i ? "Version B (→ or B)" : "Version A (← or A)"} onClick={() => selectSide(i)}>{i ? "B" : "A"}</button>)}</div>
         <button className="a6-play" aria-label={playing ? "Pause" : "Play"} disabled={!ready || !valid || !buffered} onClick={toggle}>{playing ? <Pause weight="fill"/> : <Play weight="fill"/>}</button>
-        <span className="a6-time">{time(position)} / {time(active.durationMs)}</span></div>
-      <Wave track={active} position={position + (side ? offset : 0)} duration={active.durationMs}
+        <CompareTime position={position.current} duration={active.durationMs}/></div>
+      <CompareWave track={active} position={position.current} offset={side ? offset : 0} duration={active.durationMs}
         start={start == null ? 0 : start + (side ? offset : 0)} end={end == null ? 0 : end + (side ? offset : 0)}
         onSeek={v => void playSide(side, v - (side ? offset : 0), playing)}/>
       <div className="a6-tools">

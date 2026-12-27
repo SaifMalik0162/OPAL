@@ -302,6 +302,7 @@
 .track-details-navigation button:hover { background: color-mix(in srgb, var(--lavender) 14%, transparent); }
 .track-details-summary { min-width: 0; text-align: center; }
 .track-details-dialog .track-details-summary h2 { margin: 0 0 20px; color: var(--ivory); font-family: inherit; font-size: 25px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.track-details-dialog .track-details-summary.has-artist h2 { margin-bottom: 5px; }
 .track-musical-tags { position: relative; display: flex; justify-content: center; align-items: center; gap: 18px; color: var(--muted); font-size: 13px; }
 .track-tag-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .track-tag-trigger { min-width: 84px; height: 34px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--text-overlay-ink) 6%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--text-overlay-ink) 5%, transparent); color: var(--ivory); font: inherit; font-size: 12px; cursor: pointer; }

@@ -52,12 +52,14 @@ fn local_pair(c: &Connection, project: &str, a: &str, b: &str) -> Result<(), Str
     Ok(())
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn get_comparison(
+pub(super) async fn get_comparison(
     app: tauri::AppHandle,
     project_id: String,
     a_id: String,
     b_id: String,
 ) -> Result<Value, String> {
+    run_library_task("get_comparison", move || {
+    let _operation = lock_library_operation()?;
     let (_, c) = database(&app)?;
     local_pair(&c, &project_id, &a_id, &b_id)?;
     let settings: Option<String> = c
@@ -80,28 +82,34 @@ pub(super) fn get_comparison(
     Ok(
         json!({"settings":settings.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"notes":notes}),
     )
+    }).await
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn get_version_note(
+pub(super) async fn get_version_note(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
 ) -> Result<String, String> {
-    let (_, c) = database(&app)?;
-    c.query_row(
-        "SELECT change_note FROM tracks WHERE id=?1 AND project_id=?2 AND source_kind='local'",
-        params![track_id, project_id],
-        |r| r.get(0),
-    )
-    .map_err(|e| e.to_string())
+    run_library_task("get_version_note", move || {
+        let _operation = lock_library_operation()?;
+        let (_, c) = database(&app)?;
+        c.query_row(
+            "SELECT change_note FROM tracks WHERE id=?1 AND project_id=?2 AND source_kind='local'",
+            params![track_id, project_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn save_version_note(
+pub(super) async fn save_version_note(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
     note: String,
 ) -> Result<(), String> {
+    run_library_task("save_version_note", move || {
     if note.chars().count() > 2000 {
         return Err("Keep What changed within 2,000 characters.".into());
     }
@@ -118,6 +126,7 @@ pub(super) fn save_version_note(
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
+    }).await
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,13 +137,14 @@ pub(super) struct PairSettings {
     match_loudness: bool,
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn save_comparison(
+pub(super) async fn save_comparison(
     app: tauri::AppHandle,
     project_id: String,
     a_id: String,
     b_id: String,
     settings: PairSettings,
 ) -> Result<(), String> {
+    run_library_task("save_comparison", move || {
     let _lock = lock_library_operation()?;
     let (_, c) = database(&app)?;
     local_pair(&c, &project_id, &a_id, &b_id)?;
@@ -158,6 +168,7 @@ pub(super) fn save_comparison(
     }
     c.execute("INSERT INTO comparison_settings(project_id,a_id,b_id,settings) VALUES(?1,?2,?3,?4) ON CONFLICT(a_id,b_id) DO UPDATE SET settings=excluded.settings",params![project_id,a_id,b_id,serde_json::to_string(&settings).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     Ok(())
+    }).await
 }
 fn measure(path: &Path) -> Result<(f64, f64), String> {
     let f = File::open(path).map_err(|e| e.to_string())?;
@@ -184,6 +195,7 @@ fn measure(path: &Path) -> Result<(f64, f64), String> {
     let mut decoder = get_codecs()
         .make(&cp, &DecoderOptions::default())
         .map_err(|e| e.to_string())?;
+    let mut samples = InterleavedSamples::default();
     loop {
         let packet = match reader.format.next_packet() {
             Ok(p) => p,
@@ -199,10 +211,8 @@ fn measure(path: &Path) -> Result<(f64, f64), String> {
         if decoded.spec().channels.count() != channels || decoded.spec().rate != rate {
             return Err("Audio format changes during playback.".into());
         }
-        let mut samples = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
-        samples.copy_interleaved_ref(decoded);
         meter
-            .add_frames_f32(samples.samples())
+            .add_frames_f32(samples.copy(decoded))
             .map_err(|e| e.to_string())?;
     }
     let l = meter.loudness_global().map_err(|e| e.to_string())?;
@@ -241,7 +251,7 @@ pub async fn analyze_loudness(
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn save_passage(
+pub(super) async fn save_passage(
     app: tauri::AppHandle,
     project_id: String,
     track_id: String,
@@ -252,6 +262,7 @@ pub(super) fn save_passage(
     text: String,
     confirmed: bool,
 ) -> Result<ProjectDto, String> {
+    run_library_task("save_passage", move || {
     let _lock = lock_library_operation()?;
     let (roots, mut c) = database(&app)?;
     if !valid_moment_state(&state) || text.chars().count() > 10000 {
@@ -312,6 +323,7 @@ pub(super) fn save_passage(
     let after = moment_undo::capture(&c, &id)?;
     moment_undo::record(&roots.db_path, &project_id, &id, before, after);
     load_project(&c, &roots, &project_id)
+    }).await
 }
 
 fn review_queue(c: &Connection, project: &str, all: bool) -> Result<Value, String> {
@@ -370,75 +382,84 @@ fn refresh_item(c: &Connection, project: &str, item: &mut Value) -> Result<(), S
     Ok(())
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn get_review(app: tauri::AppHandle, project_id: String) -> Result<Value, String> {
-    let (_, c) = database(&app)?;
-    let mut pass = read_pass(&c, &project_id)?;
-    if let Some(p) = pass.as_mut() {
-        if p["status"] == "active" {
-            if let Some(items) = p["queue"].as_array_mut() {
-                for item in items {
-                    let rev = review_revision(&c, &project_id, item)?;
-                    item["unavailable"] = json!(rev.is_none());
-                    item["stale"] = json!(rev.is_some() && rev != item["revision"].as_i64());
+pub(super) async fn get_review(app: tauri::AppHandle, project_id: String) -> Result<Value, String> {
+    run_library_task("get_review", move || {
+        let _operation = lock_library_operation()?;
+        let (_, c) = database(&app)?;
+        let mut pass = read_pass(&c, &project_id)?;
+        if let Some(p) = pass.as_mut() {
+            if p["status"] == "active" {
+                if let Some(items) = p["queue"].as_array_mut() {
+                    for item in items {
+                        let rev = review_revision(&c, &project_id, item)?;
+                        item["unavailable"] = json!(rev.is_none());
+                        item["stale"] = json!(rev.is_some() && rev != item["revision"].as_i64());
+                    }
                 }
             }
         }
-    }
-    let queue = review_queue(&c, &project_id, true)?;
-    let changed = pass.as_ref().is_some_and(|p| {
-        p["status"] == "active"
-            && queue.as_array().is_some_and(|q| {
-                q.iter().any(|i| {
-                    !p["queue"]
-                        .as_array()
-                        .is_some_and(|old| old.iter().any(|o| o["momentId"] == i["momentId"]))
+        let queue = review_queue(&c, &project_id, true)?;
+        let changed = pass.as_ref().is_some_and(|p| {
+            p["status"] == "active"
+                && queue.as_array().is_some_and(|q| {
+                    q.iter().any(|i| {
+                        !p["queue"]
+                            .as_array()
+                            .is_some_and(|old| old.iter().any(|o| o["momentId"] == i["momentId"]))
+                    })
                 })
-            })
-    });
-    Ok(json!({"pass":pass,"queue":queue,"projectChanged":changed}))
+        });
+        Ok(json!({"pass":pass,"queue":queue,"projectChanged":changed}))
+    })
+    .await
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn start_review(
+pub(super) async fn start_review(
     app: tauri::AppHandle,
     project_id: String,
     include_annotations: bool,
 ) -> Result<Value, String> {
+    run_library_task("start_review", move || {
     let _lock = lock_library_operation()?;
     let (_, c) = database(&app)?;
     let queue = review_queue(&c, &project_id, include_annotations)?;
     let pass = json!({"id":Uuid::new_v4().to_string(),"queue":queue,"cursor":0,"outcomes":{},"events":[],"visited":if queue.as_array().is_some_and(|q| !q.is_empty()) {vec![0]} else {vec![]},"played":[],"filter":if include_annotations {"all"}else{"decisions"},"status":"active","startedAt":now_ms()});
     write_pass(&c, &project_id, &pass)?;
     Ok(pass)
+    }).await
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn update_review_queue(
+pub(super) async fn update_review_queue(
     app: tauri::AppHandle,
     project_id: String,
     pass_id: String,
     filter: String,
     refresh: bool,
 ) -> Result<Value, String> {
-    if !matches!(filter.as_str(), "decisions" | "annotations" | "all") {
-        return Err("Invalid review filter.".into());
-    }
-    let _lock = lock_library_operation()?;
-    let (_, c) = database(&app)?;
-    let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
-    if pass["id"] != pass_id || pass["status"] != "active" {
-        return Err("Review changed.".into());
-    }
-    if refresh || filter != "decisions" {
-        let fresh = review_queue(&c, &project_id, filter != "decisions")?;
-        let items = pass["queue"].as_array_mut().ok_or("Invalid review.")?;
-        for item in fresh.as_array().ok_or("Invalid queue.")? {
-            if !items.iter().any(|i| i["momentId"] == item["momentId"]) {
-                items.push(item.clone());
+    run_library_task("update_review_queue", move || {
+        if !matches!(filter.as_str(), "decisions" | "annotations" | "all") {
+            return Err("Invalid review filter.".into());
+        }
+        let _lock = lock_library_operation()?;
+        let (_, c) = database(&app)?;
+        let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
+        if pass["id"] != pass_id || pass["status"] != "active" {
+            return Err("Review changed.".into());
+        }
+        if refresh || filter != "decisions" {
+            let fresh = review_queue(&c, &project_id, filter != "decisions")?;
+            let items = pass["queue"].as_array_mut().ok_or("Invalid review.")?;
+            for item in fresh.as_array().ok_or("Invalid queue.")? {
+                if !items.iter().any(|i| i["momentId"] == item["momentId"]) {
+                    items.push(item.clone());
+                }
             }
         }
-    }
-    pass["filter"] = json!(filter);
-    write_pass(&c, &project_id, &pass)?;
-    Ok(pass)
+        pass["filter"] = json!(filter);
+        write_pass(&c, &project_id, &pass)?;
+        Ok(pass)
+    })
+    .await
 }
 fn copy_followup_passage(c: &Connection, parent: &str, followup: &str) -> Result<(),String> {
     c.execute("INSERT OR REPLACE INTO moment_passages(moment_id,end_ms,timing) VALUES(?1,(SELECT end_ms FROM moment_passages WHERE moment_id=?2),COALESCE((SELECT timing FROM moment_passages WHERE moment_id=?2),'original'))",params![followup,parent]).map_err(|e|e.to_string())?;
@@ -466,7 +487,7 @@ fn undo_review_decision(c: &Connection, project: &str, pass: &mut Value) -> Resu
     Ok(())
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn review_action(
+pub(super) async fn review_action(
     app: tauri::AppHandle,
     project_id: String,
     pass_id: String,
@@ -474,6 +495,7 @@ pub(super) fn review_action(
     action: String,
     text: Option<String>,
 ) -> Result<Value, String> {
+    run_library_task("review_action", move || {
     let _lock = lock_library_operation()?;
     let (roots, mut c) = database(&app)?;
     let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
@@ -580,31 +602,38 @@ pub(super) fn review_action(
     let after = moment_undo::capture(&c, undo_id)?;
     moment_undo::record(&roots.db_path, &project_id, undo_id, before, after);
     Ok(pass)
+    }).await
 }
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn finish_review(
+pub(super) async fn finish_review(
     app: tauri::AppHandle,
     project_id: String,
     pass_id: String,
 ) -> Result<Value, String> {
-    let _lock = lock_library_operation()?;
-    let (_, c) = database(&app)?;
-    let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
-    if pass["id"] != pass_id {
-        return Err("Review changed.".into());
-    }
-    pass["status"] = json!("finished");
-    write_pass(&c, &project_id, &pass)?;
-    Ok(pass)
+    run_library_task("finish_review", move || {
+        let _lock = lock_library_operation()?;
+        let (_, c) = database(&app)?;
+        let mut pass = read_pass(&c, &project_id)?.ok_or("Review no longer exists.")?;
+        if pass["id"] != pass_id {
+            return Err("Review changed.".into());
+        }
+        pass["status"] = json!("finished");
+        write_pass(&c, &project_id, &pass)?;
+        Ok(pass)
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub(super) fn export_review_summary(path: String, body: String) -> Result<(), String> {
-    let p = Path::new(&path);
-    if extension(p) != "md" || body.len() > 2_000_000 {
-        return Err("Choose a Markdown file for the summary.".into());
-    }
-    fs::write(p, body).map_err(|e| format!("Could not export review: {e}"))
+pub(super) async fn export_review_summary(path: String, body: String) -> Result<(), String> {
+    run_library_task("export_review_summary", move || {
+        let p = Path::new(&path);
+        if extension(p) != "md" || body.len() > 2_000_000 {
+            return Err("Choose a Markdown file for the summary.".into());
+        }
+        fs::write(p, body).map_err(|e| format!("Could not export review: {e}"))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -729,3 +758,7 @@ mod tests {
         assert!(measure(&root.join("invalid-corrupt.wav")).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "alpha_six_optimization_tests.rs"]
+mod optimization_equivalence;
