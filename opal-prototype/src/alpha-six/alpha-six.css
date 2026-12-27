@@ -143,6 +143,7 @@
 .track-details-dialog .track-version-card { min-height: 76px; border-radius: 26px; }
 .track-details-dialog .track-version-select { min-height: 74px; padding: 14px 18px; }
 .track-details-dialog .track-details-actions { grid-template-columns: minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr); gap: 8px; padding-top: 14px; }
+.track-details-dialog .track-details-actions.track-details-actions-pair { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); }
 .track-details-dialog .track-details-actions .button { min-height: 40px; padding-inline: 20px; font-size: 12px; }
 .track-details-dialog .track-info-notice { grid-column: 1/-1; }
 .a6-inline { container-type: inline-size; }
@@ -186,7 +187,6 @@
 .track-details-dialog .track-details-toolbar { padding-bottom: 5px; }
 .track-details-dialog .track-details-actions .button { padding-inline: 13px; white-space: nowrap; }
 .track-details-dialog .track-add-version { width: 100%; justify-self: stretch; }
-.track-details-footer-spacer { width: 0; }
 
 .modal-backdrop .track-details-dialog {
   border-radius: 34px;

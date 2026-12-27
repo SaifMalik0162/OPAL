@@ -13,7 +13,7 @@
 .a6-inline > .a6-workspace-notice { margin: 0; padding: 12px 20px 18px; }
 .sleeve-meta small[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.track-details-dialog .track-artist-credit { margin: 9px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+.track-details-dialog .track-artist-credit { width: 100%; max-width: none; margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
 .metadata-editor .metadata-field textarea {
   min-height: 72px;
   max-height: min(160px, 25dvh);

@@ -4339,6 +4339,8 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
 
   const group = groupTracks(project).find((item) => item.versions.some((version) => version.id === track.id));
   const versions = [...(group?.versions ?? [track])].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  const compareCandidate = localCompareCandidate(track, versions);
+  const artist = track.artist?.trim() || project.artist?.trim() || "";
   const importing = importBusy;
   const versionsScrollRef = useRef(null);
   useEffect(() => {
@@ -4431,8 +4433,9 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
       <button type="button" onClick={onClose} aria-label="Back to project"><CaretLeft size={22} /></button>
       <button type="button" onClick={onClose} aria-label="Close track workspace"><X size={22} /></button>
     </div>
-    <header className="track-details-summary">
+    <header className={`track-details-summary${artist ? " has-artist" : ""}`}>
       <h2 id="track-info-title">{track.title}</h2>
+      {artist && <p className="track-artist-credit">{artist}</p>}
       <div className="track-musical-tags" ref={metadataRef}>
         <div className="track-tag-control"><span>Key</span><button className="track-tag-trigger" type="button" aria-label={tags.key ? `Choose musical key, ${tags.key}` : "Choose musical key"} aria-haspopup="dialog" aria-expanded={metadataPopover === "key"} onClick={(event) => toggleMetadata(event, "key")}>{tags.key || "Set key"}</button></div>
         <div className="track-tag-control"><span>BPM</span><button className="track-tag-trigger" type="button" aria-label={tags.bpm ? `Set tempo, ${tags.bpm} BPM` : "Set tempo"} aria-haspopup="dialog" aria-expanded={metadataPopover === "bpm"} onClick={(event) => toggleMetadata(event, "bpm")}>{tags.bpm || "Set BPM"}</button></div>
@@ -4460,7 +4463,6 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
           <button type="button" aria-label="Increase BPM" disabled={Number(tags.bpm || 120) >= 999} onClick={() => adjustTempo(1)}><Plus size={18} /></button>
         </div>}
       </div>
-      {(track.artist || project.artist) && <p className="track-artist-credit">{track.artist || project.artist}</p>}
       <p className="track-audio-summary">{technicalFacts.map((value, index) => <span key={index}>{value}</span>)}</p>
     </header>
     <div className="track-details-playback">
@@ -4483,9 +4485,9 @@ function TrackInfoDialog({ project, track, onClose, onAddVersion, onSelectVersio
         <div className="track-version-transfer-bar" style={{ width: `${importProgress.totalBytes ? Math.min(100, importProgress.bytesCopied / importProgress.totalBytes * 100) : 0}%` }} />
       </div>}
     </section>
-    <footer className="track-details-actions">
-      {localCompareCandidate(track, versions) ? <button className="button button-ghost track-details-compare" type="button" onClick={() => onCompare(track, localCompareCandidate(track, versions))}><ArrowsDownUp size={16}/> Compare</button> : <span className="track-details-footer-spacer"/>}
+    <footer className={`track-details-actions${compareCandidate ? "" : " track-details-actions-pair"}`}>
       {(notice || importProgress?.status === "error") && <p className="track-info-notice" role="status">{notice || importProgress.message}</p>}
+      {compareCandidate && <button className="button button-ghost track-details-compare" type="button" onClick={() => onCompare(track, compareCandidate)}><ArrowsDownUp size={16}/> Compare</button>}
       {track.source?.kind === "appleMusic" || track.source?.kind === "spotifyLink" ? <button className="button button-ghost track-add-version" type="button" onClick={onOpenProvider}>{track.source.kind === "appleMusic" ? <AppleMusicIcon size={17} /> : <SpotifyLogo size={17} weight="fill" />}{track.source.kind === "appleMusic" ? "Open in Apple Music" : "Open in Spotify"}<ArrowSquareOut size={14} /></button> : <button className="button button-ghost track-add-version" type="button" disabled={importing} onClick={onAddVersion}><Waveform size={19} />{importing ? "Adding version…" : "Add new version"}</button>}
       <button className="button button-primary track-details-done" type="button" onClick={onClose}><Check size={16}/>Done</button>
     </footer>
