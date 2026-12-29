@@ -129,7 +129,15 @@
 /* Arrival: the emblem is a short launch gesture; the library becomes the hero. */
 .opal-arrival { position: relative; min-height: min(640px, calc(100dvh - 100px)); padding: 30px 16px; display: grid; place-items: center; }
 .opal-arrival-content { display: flex; flex-direction: column; align-items: center; width: 100%; transition: opacity .5s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
-.opal-arrival.is-opening .opal-arrival-content { transform: translateY(18px) scale(.98); }
+/* A finite CSS delay keeps the logo solo without relying on a JS timer to
+   make the welcome visible again. Disabling animations leaves it visible. */
+@media (prefers-reduced-motion: no-preference) {
+  .opal-arrival-content { animation: opal-arrival-reveal .5s 1.9s cubic-bezier(.2,.7,.2,1) backwards; }
+}
+@keyframes opal-arrival-reveal {
+  from { visibility: hidden; opacity: 0; transform: translateY(18px) scale(.98); }
+  to { visibility: visible; opacity: 1; transform: none; }
+}
 .opal-arrival-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 34px; color: #d9e7fa; font-size: 13px; letter-spacing: .23em; }
 .opal-arrival-brand img { width: 26px; height: 26px; object-fit: contain; }
 .opal-arrival-carousel { width: min(100%, 700px); height: 260px; position: relative; perspective: 1100px; margin-bottom: 28px; }
